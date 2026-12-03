@@ -20,7 +20,7 @@ const STYLES: Record<string, string> = {
 
 export function StatusBadge({ status, label }: { status: string; label?: string }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2 py-1 font-mono text-[10px] tracking-[0.1em] uppercase ${STYLES[status] ?? "bg-sand"}`}>
+    <span className={`status-badge inline-flex items-center gap-1.5 px-2 py-1 font-mono text-[10px] tracking-[0.1em] uppercase ${STYLES[status] ?? "bg-sand"}`}>
       <span className="h-1 w-1 rounded-full bg-current" aria-hidden />
       {label ?? status.toLowerCase()}
     </span>

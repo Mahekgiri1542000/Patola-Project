@@ -1,6 +1,6 @@
 # Work progress: GUJ Patolas store
 
-Handover notes. Last updated 3 December 2026 (first-impression redesign added).
+Handover notes. Last updated 3 December 2026 (admin dashboard redesign added).
 
 For setup, the security design and the go-live checklist, read [README.md](README.md) first. This file covers what has been built, what was tested, and what is still open.
 
@@ -51,6 +51,25 @@ The client's brief from the call: the first impression is the last impression. W
 - **New motion attribute** `data-scroll-out` in [components/motion/MotionRoot.tsx](components/motion/MotionRoot.tsx), next to the existing `data-reveal`, `data-split`, `data-img-reveal` and others. The comment at the top of that file lists them all.
 - Checked in the browser, in Hindi with USD: no console errors, and the opening, scroll effects and page transition all work.
 - To see the opening again: open a new private window, or delete the `gp_intro` cookie.
+
+### Admin redesign (latest round)
+A modern back-office layout. It is scoped to the `.admin` class, so the storefront look is unchanged.
+- **Frame** ([components/admin/AdminShell.tsx](components/admin/AdminShell.tsx), used by [app/admin/layout.tsx](app/admin/layout.tsx)):
+  - Sidebar with icons, grouped into Overview, Sales, Catalogue, People and Settings.
+  - It collapses to icons only; the choice is remembered in the `gp_admin_nav` cookie.
+  - Live badges show pending orders, open returns and chats waiting for a reply.
+  - Top bar with breadcrumbs and an "Add product" button.
+  - On phones, a slide-in menu.
+- **Quick search (Ctrl K / Cmd K)**: jump to any admin page, add a product or coupon, or search orders and products by what you type.
+- **Every admin page** gets rounded cards with soft shadows, pill-shaped status badges, rounded buttons and inputs, and a short fade-in when the page opens. Styles are under "Admin" at the end of [app/globals.css](app/globals.css).
+- **Dashboard** ([app/admin/page.tsx](app/admin/page.tsx)):
+  - A greeting and a 7 / 30 / 90-day switch (`?range=`).
+  - "Needs attention" chips: pending orders, new returns, waiting chats, low stock.
+  - Four number cards (revenue, orders, average order, new customers), each with the % change from the previous period and a small trend line.
+  - A revenue area chart with hover details ([components/admin/RevenueChart.tsx](components/admin/RevenueChart.tsx)).
+  - Bars for orders by status, top sellers and low stock, and a recent-orders table with customer initials.
+- Icons are in [components/admin/icons.tsx](components/admin/icons.tsx). The old `AdminNav.tsx` was removed.
+- **Not yet checked in a browser:** it type-checks and builds, but the admin needs a 2FA sign-in that only the owner can do.
 
 ### Store features
 - Home, shop (filters, search, sort), product page, cart drawer, cart page, sticky buy bar and checkout (cash on delivery or manual UPI, plus coupons).
@@ -115,6 +134,7 @@ Firewall, rate limits, CSRF check, CSP nonce, account lockout, 2FA, an audit log
 | 2 | **Admin → Languages not checked in a browser** | It type-checks and builds, but the admin's 2FA was reset, so I couldn't sign in. Sign in as admin, set up 2FA, then test: add a language, translate a few strings and a product, enable it, and switch to it on the store. |
 | 3 | **Test data to delete** | Test customer `qa.customer@example.test` and order `GP261203-2B059C`, with one item still in that customer's bag. The seed also adds 24 demo orders for `demo.customer@example.com`. Remove all of these before launch. |
 | 4 | Language cookie changed unexpectedly | During testing, `gp_prefs` switched to English without anyone using the picker. The app only writes it when someone chooses a language, so it was probably another session sharing the same Chrome profile. Not confirmed. If you see it again, investigate. |
+| 5b | Check the new admin screens in a browser | Sign in as admin and go through the dashboard, sidebar collapse, Ctrl K search, the phone menu and each admin page. Not done yet because admin sign-in needs the owner's 2FA phone. |
 | 5a | Client sign-off on the new opening and animations | Show the client the opening on a fresh visit (private window). If they want it shorter or longer, see the timing note in section 2. |
 | 5 | Placeholder content | The marketing copy (testimonials, "40+ weaver families", certifications) is placeholder text. Replace it with real content. |
 | 6 | Go-live items | Postgres, HTTPS and Cloudflare, Redis for rate limits if there's more than one server, S3 or Cloudinary for uploads, and Razorpay or Cashfree for online payments. See "Before going live" in the README. |

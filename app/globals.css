@@ -475,3 +475,92 @@ html[data-script="joined"] h1,
 html[data-script="joined"] h2 {
   line-height: 1.25;
 }
+
+/* ─────────────────────────────────────────────────────────────
+   Admin (components/admin/AdminShell.tsx). Everything is scoped to .admin,
+   so the storefront keeps its square editorial look while the back office
+   gets soft rounded cards, pill badges and quick motion.
+   ───────────────────────────────────────────────────────────── */
+.admin .card {
+  border-radius: 18px;
+  border-color: rgb(217 205 185 / 0.65);
+  box-shadow: 0 1px 2px rgb(23 18 15 / 0.04), 0 10px 30px -18px rgb(23 18 15 / 0.18);
+}
+.admin .btn, .admin .input { border-radius: 10px; }
+.admin .status-badge { border-radius: 999px; padding: 0.22rem 0.6rem; }
+.admin table thead th { font-weight: 500; }
+.admin tbody tr { transition: background-color 0.2s; }
+
+.adm-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--color-muted);
+  transition: background-color 0.2s, color 0.2s;
+}
+.adm-icon-btn:hover { background: rgb(23 18 15 / 0.06); color: var(--color-ink); }
+.adm-ghost {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 10px;
+  padding: 0.5rem 0.65rem;
+  font-size: 12.5px;
+  color: var(--color-muted);
+  transition: background-color 0.2s, color 0.2s;
+}
+.adm-ghost:hover { background: rgb(23 18 15 / 0.06); color: var(--color-ink); }
+.adm-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 38px;
+  padding: 0 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--color-line);
+  background: var(--color-paper);
+  color: var(--color-muted);
+  font-size: 13px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.adm-search:hover { border-color: rgb(23 18 15 / 0.3); box-shadow: 0 4px 14px -8px rgb(23 18 15 / 0.25); }
+.adm-primary {
+  align-items: center;
+  gap: 0.4rem;
+  height: 38px;
+  padding: 0 0.9rem;
+  border-radius: 10px;
+  background: var(--color-ink);
+  color: var(--color-ivory);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 0.25s, transform 0.25s var(--ease-out-expo);
+}
+.adm-primary:hover { background: var(--color-maroon); transform: translateY(-1px); }
+
+/* KPI tiles lift slightly on hover */
+.adm-tile { transition: transform 0.35s var(--ease-out-expo), box-shadow 0.35s var(--ease-out-expo); }
+a.adm-tile:hover { transform: translateY(-3px); box-shadow: 0 1px 2px rgb(23 18 15 / 0.04), 0 18px 40px -20px rgb(23 18 15 / 0.35); }
+
+.adm-page { animation: adm-in 0.5s var(--ease-out-expo) both; }
+.adm-rise { animation: adm-in 0.6s var(--ease-out-expo) both; }
+.adm-fade { animation: adm-fade 0.25s ease both; }
+.adm-slide { animation: adm-slide 0.4s var(--ease-out-expo) both; }
+.adm-pop { animation: adm-pop 0.3s var(--ease-out-expo) both; }
+.adm-bar { transform-origin: left; animation: adm-grow 0.9s var(--ease-out-expo) both; }
+@keyframes adm-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes adm-fade { from { opacity: 0; } }
+@keyframes adm-slide { from { transform: translateX(-100%); } }
+@keyframes adm-pop { from { opacity: 0; transform: translateY(-8px) scale(0.98); } }
+@keyframes adm-grow { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .adm-page, .adm-rise, .adm-fade, .adm-slide, .adm-pop, .adm-bar { animation: none; }
+}
+/* Revenue line draws in, the area fades up under it */
+.adm-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: adm-draw 1.4s var(--ease-in-out-quart) 0.35s forwards; }
+.adm-area { animation: adm-fade 1s ease 0.9s both; }
+@keyframes adm-draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .adm-line { animation: none; stroke-dasharray: none; } .adm-area { animation: none; } }
