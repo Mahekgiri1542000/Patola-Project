@@ -1,0 +1,20 @@
+import Link from "next/link";
+import { prisma } from "@/lib/db";
+import { ProductForm } from "@/components/admin/ProductForm";
+
+export const metadata = { title: "New product" };
+
+export default async function NewProduct() {
+  const categories = await prisma.category.findMany({ orderBy: { sortOrder: "asc" }, select: { id: true, name: true } });
+  return (
+    <div className="space-y-6">
+      <Link href="/admin/products" className="text-sm text-muted hover:text-maroon">← Products</Link>
+      <h1 className="text-4xl text-maroon">New product</h1>
+      {categories.length === 0 ? (
+        <p className="alert-error">Create a category first. <Link href="/admin/categories" className="underline">Go to categories</Link></p>
+      ) : (
+        <ProductForm categories={categories} />
+      )}
+    </div>
+  );
+}

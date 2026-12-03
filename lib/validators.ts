@@ -1,0 +1,150 @@
+import { z } from "zod";
+import { CANCEL_REASONS, COURIERS, ORDER_STATUSES, PAYMENT_STATUSES, RETURN_REASONS, RETURN_STATUSES, SHIPMENT_STATUSES } from "./format";
+
+const email = z.string().trim().toLowerCase().email("Enter a valid email").max(120);
+
+export const passwordSchema = z
+  .string()
+  .min(10, "Password must be at least 10 characters")
+  .max(128)
+  .regex(/[a-z]/i, "Password needs a letter")
+  .regex(/\d/, "Password needs a number");
+
+export const loginSchema = z.object({ email, password: z.string().min(1).max(128) });
+
+export const registerSchema = z.object({
+  name: z.string().trim().min(2, "Enter your name").max(80),
+  email,
+  password: passwordSchema,
+});
+
+export const totpCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^(\d{6}|[A-Z0-9]{10})$/, "Enter the 6-digit code or a backup code");
+
+export const checkoutSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  email,
+  phone: z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number"),
+  address: z.string().trim().min(8, "Enter your full address").max(300),
+  city: z.string().trim().min(2).max(60),
+  state: z.string().trim().min(2).max(60),
+  pincode: z.string().trim().regex(/^\d{6}$/, "Enter a 6-digit PIN code"),
+  notes: z.string().trim().max(300).optional(),
+  paymentMethod: z.enum(["COD", "UPI"]),
+  coupon: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,24}$/).optional(),
+  items: z
+    .array(z.object({ productId: z.string().cuid(), quantity: z.number().int().min(1).max(10) }))
+    .min(1, "Your cart is empty")
+    .max(30),
+});
+
+const imageUrl = z.string().regex(/^(\/uploads\/[a-f0-9]{32}\.(jpg|png|webp)|https:\/\/[^\s"'<>]+)$/, "Invalid image URL");
+
+export const productSchema = z.object({
+  id: z.string().cuid().optional(),
+  name: z.string().trim().min(3).max(140),
+  slug: z.string().trim().max(80).regex(/^[a-z0-9-]*$/, "Slug: lowercase letters, numbers, hyphens").optional(),
+  sku: z.string().trim().min(2).max(40).regex(/^[A-Za-z0-9-_]+$/, "SKU: letters, numbers, - and _"),
+  description: z.string().trim().min(10).max(5000),
+  price: z.coerce.number().int().min(1).max(10_000_000),
+  compareAtPrice: z.coerce.number().int().min(0).max(10_000_000).optional(),
+  stock: z.coerce.number().int().min(0).max(100_000),
+  weave: z.string().trim().max(40).optional(),
+  fabric: z.string().trim().max(60).optional(),
+  color: z.string().trim().max(60).optional(),
+  categoryId: z.string().cuid("Pick a category"),
+  featured: z.boolean(),
+  active: z.boolean(),
+  images: z.array(imageUrl).max(8),
+});
+
+export const categorySchema = z.object({
+  id: z.string().cuid().optional(),
+  name: z.string().trim().min(2).max(60),
+  slug: z.string().trim().max(60).regex(/^[a-z0-9-]*$/).optional(),
+  description: z.string().trim().max(300).optional(),
+  sortOrder: z.coerce.number().int().min(0).max(999).default(0),
+});
+
+export const orderUpdateSchema = z.object({
+  id: z.string().cuid(),
+  status: z.enum(ORDER_STATUSES),
+  paymentStatus: z.enum(PAYMENT_STATUSES),
+});
+
+export const couponCodeSchema = z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,24}$/, "Codes use 3-24 letters, numbers, - or _");
+
+const optDate = z
+  .string()
+  .optional()
+  .transform((v, ctx) => {
+    if (!v) return null;
+    const d = new Date(v);
+    if (isNaN(d.getTime())) {
+      ctx.addIssue({ code: "custom", message: "Invalid date" });
+      return z.NEVER;
+    }
+    return d;
+  });
+
+export const couponSchema = z
+  .object({
+    id: z.string().cuid().optional(),
+    code: couponCodeSchema,
+    description: z.string().trim().max(160).optional(),
+    type: z.enum(["PERCENT", "FIXED"]),
+    value: z.coerce.number().int().min(1),
+    minSubtotal: z.coerce.number().int().min(0).max(10_000_000).default(0),
+    maxDiscount: z.coerce.number().int().min(1).max(10_000_000).optional(),
+    startsAt: optDate,
+    endsAt: optDate,
+    usageLimit: z.coerce.number().int().min(1).max(1_000_000).optional(),
+    perCustomerLimit: z.coerce.number().int().min(1).max(100).optional(),
+    categoryId: z.string().cuid().optional(),
+    showOnProduct: z.boolean(),
+    active: z.boolean(),
+  })
+  .refine((c) => c.type !== "PERCENT" || c.value <= 90, { message: "A percentage coupon can be at most 90%", path: ["value"] })
+  .refine((c) => c.type !== "FIXED" || c.value <= 1_000_000, { message: "Amount too large", path: ["value"] })
+  .refine((c) => !c.startsAt || !c.endsAt || c.endsAt > c.startsAt, { message: "End date must be after the start date", path: ["endsAt"] });
+
+export const shipmentSchema = z.object({
+  id: z.string().cuid(),
+  courier: z.enum(COURIERS),
+  trackingNumber: z.string().trim().min(4).max(40).regex(/^[A-Za-z0-9-]+$/, "Tracking number: letters, numbers and -"),
+  trackingUrl: z.string().trim().max(300).regex(/^https:\/\/[^\s"'<>]+$/, "Tracking link must start with https://").optional(),
+});
+
+export const shipmentEventSchema = z.object({
+  id: z.string().cuid(),
+  status: z.enum(SHIPMENT_STATUSES),
+  location: z.string().trim().max(80).optional(),
+  note: z.string().trim().max(200).optional(),
+  occurredAt: optDate,
+});
+
+export const returnRequestSchema = z.object({
+  orderId: z.string().cuid(),
+  type: z.enum(["RETURN", "CANCEL"]),
+  reason: z.enum([...RETURN_REASONS, ...CANCEL_REASONS] as [string, ...string[]], { message: "Choose a reason" }),
+  details: z.string().trim().max(600).optional(),
+});
+
+export const returnUpdateSchema = z.object({
+  id: z.string().cuid(),
+  status: z.enum(RETURN_STATUSES),
+  refundAmount: z.coerce.number().int().min(0).max(10_000_000).optional(),
+  refundRef: z.string().trim().max(60).optional(),
+  adminNote: z.string().trim().max(400).optional(),
+  restock: z.boolean(),
+});
+
+/** Turn "" into undefined so optional fields validate cleanly. */
+export function formToObject(fd: FormData) {
+  const o: Record<string, string | undefined> = {};
+  for (const [k, v] of fd.entries()) if (typeof v === "string") o[k] = v.trim() === "" ? undefined : v;
+  return o;
+}

@@ -1,0 +1,253 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+// SQLite for local development. For production switch provider to "postgresql"
+// and point DATABASE_URL at your Postgres instance.
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String       @id @default(cuid())
+  email          String       @unique
+  name           String
+  phone          String?
+  passwordHash   String
+  role           String       @default("CUSTOMER") // CUSTOMER | ADMIN
+  totpSecret     String? // AES-256-GCM encrypted
+  totpEnabled    Boolean      @default(false)
+  totpLastStep   Int? // last accepted 30s time-step, blocks code replay
+  backupCodes    String? // JSON array of SHA-256 hashes
+  failedLogins   Int          @default(0)
+  lockedUntil    DateTime?
+  sessionVersion Int          @default(1) // bump to revoke every session
+  lastLoginAt    DateTime?
+  createdAt      DateTime     @default(now())
+  orders         Order[]
+  auditLogs      AuditLog[]
+  chatThreads    ChatThread[]
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  description String?
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  products    Product[]
+  coupons     Coupon[]
+}
+
+model Product {
+  id             String      @id @default(cuid())
+  name           String
+  slug           String      @unique
+  sku            String      @unique
+  description    String
+  price          Int // whole rupees
+  compareAtPrice Int?
+  stock          Int         @default(0)
+  weave          String? // Single Ikat | Double Ikat | Bandhani | ...
+  fabric         String?
+  color          String?
+  images         String      @default("[]") // JSON array of URLs
+  featured       Boolean     @default(false)
+  active         Boolean     @default(true)
+  categoryId     String
+  category       Category    @relation(fields: [categoryId], references: [id])
+  orderItems     OrderItem[]
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([categoryId])
+  @@index([active, featured])
+}
+
+model Order {
+  id             String          @id @default(cuid())
+  orderNumber    String          @unique
+  userId         String?
+  user           User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  email          String
+  name           String
+  phone          String
+  address        String
+  city           String
+  state          String
+  pincode        String
+  notes          String?
+  subtotal       Int
+  shipping       Int
+  total          Int
+  status         String          @default("PENDING") // PENDING | CONFIRMED | SHIPPED | DELIVERED | CANCELLED
+  paymentMethod  String // COD | UPI
+  paymentStatus  String          @default("UNPAID") // UNPAID | PAID | REFUNDED
+  discount       Int             @default(0) // coupon discount in rupees
+  couponCode     String?
+  couponId       String?
+  coupon         Coupon?         @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  courier        String?
+  trackingNumber String?
+  trackingUrl    String?
+  shippedAt      DateTime?
+  deliveredAt    DateTime?
+  items          OrderItem[]
+  shipmentEvents ShipmentEvent[]
+  returns        ReturnRequest[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([status])
+  @@index([trackingNumber])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String?
+  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  name      String
+  sku       String
+  price     Int
+  quantity  Int
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  ip        String?
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([action])
+}
+
+// Live chat: one thread per visitor (identified by an httpOnly cookie token).
+model ChatThread {
+  id            String        @id @default(cuid())
+  tokenHash     String // SHA-256 of the visitor's cookie secret
+  userId        String?
+  user          User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  status        String        @default("OPEN") // OPEN | WAITING (asked for a person) | CLOSED
+  agentActiveAt DateTime? // last staff reply; the assistant stays quiet while staff are active
+  unreadAdmin   Int           @default(0)
+  page          String? // page the visitor started chatting from
+  lastMessageAt DateTime      @default(now())
+  createdAt     DateTime      @default(now())
+  messages      ChatMessage[]
+
+  @@index([lastMessageAt])
+}
+
+model ChatMessage {
+  id        String     @id @default(cuid())
+  threadId  String
+  thread    ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  sender    String // VISITOR | BOT | AGENT
+  body      String
+  meta      String? // JSON: { products: [...] }
+  createdAt DateTime   @default(now())
+
+  @@index([threadId, createdAt])
+}
+
+// ---------- Coupons, shipment tracking and returns ----------
+
+model Coupon {
+  id               String    @id @default(cuid())
+  code             String    @unique // stored upper-case
+  description      String?
+  type             String // PERCENT | FIXED
+  value            Int // percent (1-90) or rupees
+  minSubtotal      Int       @default(0)
+  maxDiscount      Int? // cap for percentage coupons
+  startsAt         DateTime?
+  endsAt           DateTime?
+  usageLimit       Int? // total uses across all customers
+  perCustomerLimit Int?      @default(1)
+  usedCount        Int       @default(0)
+  categoryId       String? // only items in this category count
+  category         Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  showOnProduct    Boolean   @default(false) // advertise on product pages
+  active           Boolean   @default(true)
+  orders           Order[]
+  createdAt        DateTime  @default(now())
+}
+
+model ShipmentEvent {
+  id         String   @id @default(cuid())
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status     String // SHIPPED | IN_TRANSIT | OUT_FOR_DELIVERY | DELIVERED | EXCEPTION | RETURNED
+  location   String?
+  note       String?
+  source     String   @default("ADMIN") // ADMIN | WEBHOOK
+  occurredAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@index([orderId, occurredAt])
+}
+
+model ReturnRequest {
+  id           String   @id @default(cuid())
+  orderId      String
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  type         String // RETURN | CANCEL
+  reason       String
+  details      String?
+  status       String   @default("REQUESTED") // REQUESTED | APPROVED | RECEIVED | REFUNDED | REJECTED
+  refundAmount Int?
+  refundRef    String? // UTR / transaction reference
+  adminNote    String?
+  restocked    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([status])
+  @@index([orderId])
+}
+
+// Storefront languages. English is the base; others fall back to English for missing strings.
+model Language {
+  code         String        @id // "hi", "mr", "pt-BR"
+  name         String // English name
+  native       String // the language's own name
+  dir          String        @default("ltr") // ltr | rtl
+  latin        Boolean       @default(false) // Latin script keeps wide letter-spacing
+  enabled      Boolean       @default(true)
+  sortOrder    Int           @default(0)
+  createdAt    DateTime      @default(now())
+  translations Translation[]
+}
+
+// Admin-entered interface strings; override the built-in ones in lib/i18n/dict.
+model Translation {
+  lang      String
+  language  Language @relation(fields: [lang], references: [code], onDelete: Cascade)
+  key       String
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@id([lang, key])
+}
+
+// Translated catalogue content: product and category names and descriptions.
+model ContentTranslation {
+  lang      String
+  entity    String // product | category
+  entityId  String
+  field     String // name | description
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@id([lang, entity, entityId, field])
+  @@index([entity, entityId])
+}

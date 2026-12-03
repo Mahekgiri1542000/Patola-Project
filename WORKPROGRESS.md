@@ -1,0 +1,153 @@
+# Work progress: GUJ Patolas store
+
+Handover notes. Last updated 3 December 2026 (first-impression redesign added).
+
+For setup, the security design and the go-live checklist, read [README.md](README.md) first. This file covers what has been built, what was tested, and what is still open.
+
+---
+
+## 1. Project at a glance
+
+| | |
+|---|---|
+| Stack | Next.js 15 (App Router), React 19, Prisma + SQLite (`prisma/dev.db`), Tailwind CSS 4, GSAP, Lenis, Three.js, zod |
+| Run (dev) | `npm run dev` then open http://localhost:3000 |
+| Run (production) | `npm run build`, then `npx next start -p 3000` |
+| First-time setup | `npm install`, copy `.env.example` to `.env` and fill it in, then `npm run setup` |
+| Admin | Sign in at `/account/login` with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env`. **Admins must set up 2FA** (authenticator app) before `/admin` opens |
+| Version control | Git, branch `main`, pushed to https://github.com/Mahekgiri1542000/Patola-Project. `.env`, the database (`*.db`) and `uploads/` are not committed |
+
+---
+
+## 2. Completed
+
+### Design and front end
+- Fonts: Instrument Serif for headings, Geist for body text, Geist Mono for prices and labels, and Noto Sans/Serif for Devanagari (Hindi) and Gujarati. Set up in [app/layout.tsx](app/layout.tsx) and [app/globals.css](app/globals.css).
+- Motion and 3D: GSAP animations, Lenis smooth scrolling, a custom cursor, a horizontal product rail, a velocity marquee and a Three.js scene ([components/motion/](components/motion/), [components/three/](components/three/)).
+- Form styling: animated fields shared by all forms ([components/forms/Field.tsx](components/forms/Field.tsx)).
+- One consistent button style across the site.
+- Collection hover effect and story section fixed ([components/store/CollectionIndex.tsx](components/store/CollectionIndex.tsx)).
+- Layout modelled on the sindhoipatola.in reference: header with a dropdown menu, product cards, footer and back-to-top button.
+- Generated patola artwork for products without photos ([components/PatolaArt.tsx](components/PatolaArt.tsx)).
+
+### First impression and animations (latest round)
+The client's brief from the call: the first impression is the last impression. What was added:
+- **Opening curtain** ([components/store/Intro.tsx](components/store/Intro.tsx), styles under "Opening curtain" in [app/globals.css](app/globals.css)):
+  - The woven diamond mark draws itself, "GUJ Patolas" rises letter by letter, and a saffron loading line fills.
+  - Then the two maroon halves part, with a woven ikat edge, to reveal the hero. About 2 seconds in total.
+  - It plays **once per browser session**, on the first visit to the home page only. The `gp_intro` session cookie remembers it; the server reads the cookie in [app/(store)/page.tsx](app/(store)/page.tsx).
+  - It's pure CSS, so it plays from the first paint before JavaScript loads. Skipped for visitors who turn on "reduce motion".
+  - To change the timing, edit `INTRO_SECONDS` in [components/store/intro-config.ts](components/store/intro-config.ts) and the delays in the CSS together.
+- **Hero**:
+  - The hero waits for the curtain, then the frame draws its four edges and saffron diamonds settle on the corners.
+  - The motif has a slowly turning outer ring, and the buttons pull toward the pointer.
+  - The text drifts up and fades as you scroll away.
+- **Craft-words strip** under the hero: handmade, pure silk, natural dyes and so on, in the visitor's language. It speeds up as you scroll and runs backwards when you scroll up.
+- **Across the whole site**:
+  - A maroon sheet lifts off each new page when you navigate ([app/(store)/template.tsx](app/(store)/template.tsx)).
+  - A saffron reading-progress line runs across the top ([components/motion/ScrollProgress.tsx](components/motion/ScrollProgress.tsx)).
+  - Section titles rise line by line, and product cards appear one after another.
+  - The headings on the bag, order-tracking and policy pages rise in.
+- **New motion attribute** `data-scroll-out` in [components/motion/MotionRoot.tsx](components/motion/MotionRoot.tsx), next to the existing `data-reveal`, `data-split`, `data-img-reveal` and others. The comment at the top of that file lists them all.
+- Checked in the browser, in Hindi with USD: no console errors, and the opening, scroll effects and page transition all work.
+- To see the opening again: open a new private window, or delete the `gp_intro` cookie.
+
+### Store features
+- Home, shop (filters, search, sort), product page, cart drawer, cart page, sticky buy bar and checkout (cash on delivery or manual UPI, plus coupons).
+- Customer account: sign-up, sign-in, optional 2FA, order history, order detail with progress, returns.
+- Order tracking for guests at `/track` (order number + email).
+- Policy pages at `/policies/[slug]`.
+
+### Admin (`/admin`)
+- Dashboard with a revenue chart.
+- Orders, with status changes and shipments.
+- Products, categories, coupons, customers and returns.
+- Live chat inbox and the security log.
+- **Languages** (new):
+  - Add, enable, disable, edit and delete languages.
+  - Edit every interface string, with JSON import and export.
+  - Translate product, category and coupon content.
+
+### Languages and currency
+- Built-in languages: English, Hindi and Gujarati.
+- Currency switcher (INR, USD, AED, CAD and others). The choice is saved in the `gp_prefs` cookie, for example `gu.INR`.
+- Code:
+  - [lib/i18n/index.ts](lib/i18n/index.ts): dictionaries, `makeT`, currencies, `formatMoney`.
+  - [lib/i18n/server.ts](lib/i18n/server.ts): loads languages and translations with a 60-second cache, and localizes products, categories, coupons and order lines.
+  - [lib/i18n/dict/](lib/i18n/dict/): built-in strings, grouped by area.
+  - [components/prefs/LocaleSwitcher.tsx](components/prefs/LocaleSwitcher.tsx): the language and currency picker.
+- Database tables: `Language`, `Translation` (interface strings) and `ContentTranslation` (product, category and coupon text).
+
+### Live chat
+- Customer chat widget ([components/chat/ChatWidget.tsx](components/chat/ChatWidget.tsx)), using the API at `POST /api/chat` with `{ body, intent?, page? }`.
+- Automatic replies for order lookup, returns and shipping, in the customer's language ([lib/chat.ts](lib/chat.ts)).
+- Admins answer from `/admin/chat`.
+
+### Security
+Firewall, rate limits, CSRF check, CSP nonce, account lockout, 2FA, an audit log and magic-byte checks on image uploads. Details are in the README.
+
+---
+
+## 3. Last round: testing and fixes
+
+**Tested end to end in Gujarati, all passing:**
+- Sign-in.
+- Checkout with coupon WELCOME10 (₹48,500 became ₹45,500), a cash-on-delivery order and the confirmation page.
+- `/track` and the account order page.
+- Chat replies in Gujarati: order lookup, returns and shipping.
+- Switching to Hindi and USD with an item in the bag: the page, the prices and the bag all updated.
+
+**Bugs fixed in that round:**
+1. Past order lines showed the English product name, because orders save the name at purchase time. Fixed with `localizeOrderItems` in [lib/i18n/server.ts](lib/i18n/server.ts), used on the account and order-detail pages.
+2. Indian state names in the checkout dropdown and on order addresses were English only. 23 `state.<Name>` keys were added in en, hi and gu ([lib/i18n/dict/checkout.ts](lib/i18n/dict/checkout.ts)). The value saved with the order is still the English name.
+3. The order-detail page had no browser-tab title. Added `orders.pageTitle` ([lib/i18n/dict/orders.ts](lib/i18n/dict/orders.ts)).
+4. Product artwork changed with the language because it was generated from the translated name. `ProductImage` now takes `seed={product.slug}`, and every place that uses it passes the slug.
+
+**Text that stays in English on purpose:** reviewer names and cities, courier names (Delhivery, Blue Dart, India Post), authenticator app names, the customer's own address and email, and currency symbols.
+
+---
+
+## 4. Still open
+
+| # | Item | What to do |
+|---|---|---|
+| 1 | **Bigilla font is not installed** | The user has to supply the font files (licensed). Create `app/fonts/bigilla/`, put the `.woff2` files in it, and load them with `next/font/local` in [app/layout.tsx](app/layout.tsx). Then point `--font-display` in [app/globals.css](app/globals.css) at it, keeping the Devanagari and Gujarati fallbacks after it. |
+| 2 | **Admin → Languages not checked in a browser** | It type-checks and builds, but the admin's 2FA was reset, so I couldn't sign in. Sign in as admin, set up 2FA, then test: add a language, translate a few strings and a product, enable it, and switch to it on the store. |
+| 3 | **Test data to delete** | Test customer `qa.customer@example.test` and order `GP261203-2B059C`, with one item still in that customer's bag. The seed also adds 24 demo orders for `demo.customer@example.com`. Remove all of these before launch. |
+| 4 | Language cookie changed unexpectedly | During testing, `gp_prefs` switched to English without anyone using the picker. The app only writes it when someone chooses a language, so it was probably another session sharing the same Chrome profile. Not confirmed. If you see it again, investigate. |
+| 5a | Client sign-off on the new opening and animations | Show the client the opening on a fresh visit (private window). If they want it shorter or longer, see the timing note in section 2. |
+| 5 | Placeholder content | The marketing copy (testimonials, "40+ weaver families", certifications) is placeholder text. Replace it with real content. |
+| 6 | Go-live items | Postgres, HTTPS and Cloudflare, Redis for rate limits if there's more than one server, S3 or Cloudinary for uploads, and Razorpay or Cashfree for online payments. See "Before going live" in the README. |
+
+---
+
+## 5. How to add a new language (admin)
+
+1. Go to **Admin → Languages** and add the language: code (for example `mr`), English name, native name, text direction, and whether it uses Latin script.
+2. Open the language and translate the interface strings. Untranslated strings fall back to English. You can also export the JSON, translate it elsewhere, and import it back.
+3. Translate product, category and coupon content in the content section.
+4. **Enable** the language. It then appears in the store's language picker within about a minute (translations are cached for 60 seconds, and saving in admin refreshes the cache straight away).
+
+For a script other than Latin, Devanagari or Gujarati, add a matching Noto font in [app/layout.tsx](app/layout.tsx) so the text doesn't fall back to a system font.
+
+---
+
+## 6. Working rule: after every task
+
+When a task is finished:
+1. Update this file: what was done, what was tested, and anything still open.
+2. Commit and push to `main` on GitHub.
+
+Never commit `.env`, the database or uploaded images. `.gitignore` already excludes them, so check `git status` before committing anything new.
+
+## 7. Tips for the next developer
+
+- **Restarting the production server on Windows:** stopping `npx next start` can leave the node process running, which causes `EADDRINUSE` on port 3000. Kill it in PowerShell:
+  ```powershell
+  Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*next*start -p 3000*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+  ```
+  Then run `npm run build` and `npx next start -p 3000`.
+- **New text in the interface:** add the key in English, Hindi and Gujarati in the right file under [lib/i18n/dict/](lib/i18n/dict/). Read it with `const t = await getT()` on the server, or the prefs context in client components.
+- **New product fields shown to customers:** pass the records through `localizeProducts` (or `localizeCategories` / `localizeCoupons`) from [lib/prefs.ts](lib/prefs.ts). The fields that can be translated are listed in `CONTENT_FIELDS` in [lib/i18n/server.ts](lib/i18n/server.ts).
+- **Server-side prices:** prices and stock always come from the database, never from the browser.
+- **Never commit `.env`.** It holds `AUTH_SECRET` and the admin password.

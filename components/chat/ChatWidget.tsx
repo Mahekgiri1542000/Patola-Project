@@ -1,0 +1,314 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ProductImage } from "@/components/PatolaArt";
+import { getLenis } from "@/components/motion/MotionRoot";
+import { usePrefs } from "@/components/prefs/PrefsProvider";
+import { useCart } from "@/components/cart/CartProvider";
+import type { DictKey } from "@/lib/i18n";
+
+type Msg = {
+  id: string;
+  sender: "VISITOR" | "BOT" | "AGENT";
+  body: string;
+  meta: { products?: { name: string; slug: string; price: number; image?: string }[] } | null;
+  createdAt: string;
+  pending?: boolean;
+};
+
+const QUICK: [intent: string, key: DictKey][] = [
+  ["track", "chat.q.track"],
+  ["ship", "chat.q.ship"],
+  ["returns", "chat.q.returns"],
+  ["budget", "chat.q.budget"],
+  ["care", "chat.q.care"],
+  ["human", "chat.q.human"],
+];
+
+const STARTED = "gp_chat_started";
+const SEEN = "gp_chat_seen";
+
+const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+function Mark({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 30 30" className={className} aria-hidden>
+      <path d="M15 1 29 15 15 29 1 15Z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M15 7.5 22.5 15 15 22.5 7.5 15Z" fill="var(--color-marigold)" />
+      <path d="M15 12.5 17.5 15 15 17.5 12.5 15Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function ChatWidget() {
+  const { t, money } = usePrefs();
+  const pathname = usePathname();
+  const { drawerOpen } = useCart(); // keep the launcher off the bag drawer's buttons
+  const [open, setOpen] = useState(false);
+  const [messages, setMessages] = useState<Msg[]>([]);
+  const [agent, setAgent] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [error, setError] = useState("");
+  const [unread, setUnread] = useState(0);
+  const [text, setText] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const last = useRef<string | null>(null);
+
+  const merge = useCallback((incoming: Msg[]) => {
+    if (!incoming.length) return;
+    setMessages((prev) => {
+      const ids = new Set(prev.map((m) => m.id));
+      const next = [...prev.filter((m) => !m.pending), ...incoming.filter((m) => !ids.has(m.id))];
+      next.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      last.current = next.at(-1)?.createdAt ?? last.current;
+      return next;
+    });
+  }, []);
+
+  const poll = useCallback(async () => {
+    const q = last.current ? `?after=${encodeURIComponent(last.current)}` : "";
+    const res = await fetch(`/api/chat${q}`, { cache: "no-store" }).catch(() => null);
+    if (!res?.ok) return [] as Msg[];
+    const data: { messages: Msg[]; agent: boolean } = await res.json();
+    setAgent(data.agent);
+    merge(data.messages);
+    return data.messages;
+  }, [merge]);
+
+  // Open: load history, then poll every 4s while the tab is visible.
+  useEffect(() => {
+    if (!open) return;
+    localStorage.setItem(SEEN, new Date().toISOString());
+    setUnread(0);
+    poll();
+    const id = setInterval(() => document.visibilityState === "visible" && poll(), 4000);
+    return () => clearInterval(id);
+  }, [open, poll]);
+
+  // Closed: check now and then for staff replies, to show a badge.
+  useEffect(() => {
+    if (open || !localStorage.getItem(STARTED)) return;
+    const check = async () => {
+      if (document.visibilityState !== "visible") return;
+      const res = await fetch(`/api/chat?after=${encodeURIComponent(localStorage.getItem(SEEN) ?? "")}`, { cache: "no-store" }).catch(() => null);
+      if (!res?.ok) return;
+      const data: { messages: Msg[] } = await res.json();
+      setUnread(data.messages.filter((m) => m.sender === "AGENT").length);
+    };
+    check();
+    const id = setInterval(check, 25000);
+    return () => clearInterval(id);
+  }, [open]);
+
+  // Keep the newest message in view
+  useEffect(() => {
+    list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
+  }, [messages, typing, open]);
+
+  // Focus, Escape, and pause smooth-scrolling behind the full-screen phone view
+  useEffect(() => {
+    if (!open) return;
+    const phone = matchMedia("(max-width: 639px)").matches;
+    if (phone) getLenis()?.stop();
+    setTimeout(() => input.current?.focus(), 250);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    addEventListener("keydown", onKey);
+    return () => {
+      removeEventListener("keydown", onKey);
+      if (phone) getLenis()?.start();
+    };
+  }, [open]);
+
+  const send = async (body: string, intent?: string) => {
+    body = body.trim();
+    if (!body || typing) return;
+    setError("");
+    setText("");
+    const temp: Msg = { id: `tmp-${Date.now()}`, sender: "VISITOR", body, meta: null, createdAt: new Date().toISOString(), pending: true };
+    setMessages((m) => [...m, temp]);
+    setTyping(true);
+    const started = Date.now();
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body, intent, page: pathname }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t("chat.error"));
+      localStorage.setItem(STARTED, "1");
+      // A short pause reads as the assistant "typing", rather than an instant wall of text.
+      await new Promise((r) => setTimeout(r, Math.max(0, 650 - (Date.now() - started))));
+      setAgent(data.agent);
+      merge(data.messages);
+    } catch (e) {
+      setMessages((m) => m.filter((x) => x.id !== temp.id));
+      setText(body);
+      setError(e instanceof Error ? e.message : t("chat.error"));
+    } finally {
+      setTyping(false);
+    }
+  };
+
+  const who = (s: Msg["sender"]) => (s === "AGENT" ? t("chat.team") : s === "BOT" ? t("chat.bot") : t("chat.you"));
+
+  return (
+    <div className="print:hidden">
+      {/* Window */}
+      <section
+        role="dialog"
+        aria-label={t("chat.open")}
+        aria-hidden={!open}
+        inert={!open}
+        className={`fixed inset-0 z-[70] flex flex-col bg-ivory shadow-[0_30px_80px_-30px_rgb(23_18_15/0.55)] transition-[opacity,transform] duration-500 ease-[var(--ease-out-expo)] sm:inset-auto sm:bottom-24 sm:right-5 sm:h-[min(600px,calc(100svh-190px))] sm:w-[390px] sm:origin-bottom-right sm:border sm:border-line ${
+          open ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-6 opacity-0 sm:translate-y-3 sm:scale-95"
+        }`}
+      >
+        <header className="flex items-center gap-3 bg-maroon px-5 py-4 text-ivory">
+          <span className="relative grid h-10 w-10 place-items-center rounded-full bg-ivory/10">
+            <Mark className="h-5 w-5" />
+            <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-maroon bg-[#5fd39b]" aria-hidden />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-display text-xl leading-none">{t("chat.title")}</p>
+            <p className="mt-1 truncate text-[11px] text-ivory/70">{agent ? t("chat.agent") : t("chat.status")}</p>
+          </div>
+          <button type="button" onClick={() => setOpen(false)} aria-label={t("chat.close")} className="grid h-9 w-9 place-items-center rounded-full transition-colors hover:bg-ivory/10">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </header>
+
+        <div ref={list} className="flex-1 space-y-4 overflow-y-auto px-4 py-5" data-lenis-prevent aria-live="polite">
+          {/* Welcome (not stored) */}
+          <div className="flex gap-2.5">
+            <span className="mt-auto grid h-7 w-7 shrink-0 place-items-center rounded-full bg-maroon text-ivory"><Mark className="h-3.5 w-3.5" /></span>
+            <p className="max-w-[80%] rounded-[14px] rounded-bl-[4px] border border-line bg-paper px-3.5 py-2.5 text-[13.5px] leading-relaxed">{t("chat.welcome")}</p>
+          </div>
+
+          {messages.map((m) =>
+            m.sender === "VISITOR" ? (
+              <div key={m.id} className="flex flex-col items-end">
+                <p className={`max-w-[80%] whitespace-pre-line rounded-[14px] rounded-br-[4px] bg-maroon px-3.5 py-2.5 text-[13.5px] leading-relaxed text-ivory ${m.pending ? "opacity-70" : ""}`}>{m.body}</p>
+                <span className="mt-1 text-[10px] text-muted">{time(m.createdAt)}</span>
+              </div>
+            ) : (
+              <div key={m.id} className="flex gap-2.5">
+                <span className={`mt-auto mb-5 grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] ${m.sender === "AGENT" ? "bg-teal text-ivory" : "bg-maroon text-ivory"}`}>
+                  {m.sender === "AGENT" ? "GP" : <Mark className="h-3.5 w-3.5" />}
+                </span>
+                <div className="min-w-0 max-w-[82%]">
+                  <p className="whitespace-pre-line rounded-[14px] rounded-bl-[4px] border border-line bg-paper px-3.5 py-2.5 text-[13.5px] leading-relaxed">{m.body}</p>
+                  {!!m.meta?.products?.length && (
+                    <ul className="mt-2 space-y-2">
+                      {m.meta.products.map((p) => (
+                        <li key={p.slug}>
+                          <Link href={`/product/${p.slug}`} onClick={() => matchMedia("(max-width: 639px)").matches && setOpen(false)} className="group flex items-center gap-3 border border-line bg-ivory p-2 transition-colors hover:border-maroon">
+                            <span className="h-14 w-11 shrink-0 overflow-hidden bg-sand">
+                              <ProductImage src={p.image} name={p.name} seed={p.slug} className="h-full w-full" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="line-clamp-2 text-[12.5px] leading-snug text-maroon group-hover:text-ink">{p.name}</span>
+                              <span className="mt-0.5 block text-[12px] text-muted">{money(p.price)}</span>
+                            </span>
+                            <span className="pr-1 text-maroon transition-transform group-hover:translate-x-0.5" aria-hidden>→</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <span className="mt-1 block text-[10px] text-muted">{who(m.sender)} · {time(m.createdAt)}</span>
+                </div>
+              </div>
+            ),
+          )}
+
+          {typing && (
+            <div className="flex gap-2.5" aria-label={t("chat.typing")}>
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-maroon text-ivory"><Mark className="h-3.5 w-3.5" /></span>
+              <span className="flex items-center gap-1 rounded-[14px] rounded-bl-[4px] border border-line bg-paper px-4 py-3">
+                {[0, 1, 2].map((i) => (
+                  <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-maroon/60" style={{ animationDelay: `${i * 120}ms` }} />
+                ))}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Quick questions */}
+        <div className="flex gap-2 overflow-x-auto border-t border-line px-4 py-3 [scrollbar-width:none]" data-lenis-prevent>
+          {QUICK.map(([intent, key]) => (
+            <button
+              key={intent}
+              type="button"
+              disabled={typing}
+              onClick={() => send(t(key), intent)}
+              className="shrink-0 rounded-full border border-maroon/30 px-3.5 py-1.5 text-[12px] whitespace-nowrap text-maroon transition-colors hover:bg-maroon hover:text-ivory disabled:opacity-50"
+            >
+              {t(key)}
+            </button>
+          ))}
+        </div>
+
+        <form
+          className="flex items-end gap-2 border-t border-line bg-paper px-4 py-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(text);
+          }}
+        >
+          <label htmlFor="chat-input" className="sr-only">{t("chat.ph")}</label>
+          <textarea
+            ref={input}
+            id="chat-input"
+            rows={1}
+            maxLength={1000}
+            value={text}
+            placeholder={t("chat.ph")}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                send(text);
+              }
+            }}
+            className="max-h-28 min-h-11 flex-1 resize-none border border-line bg-ivory px-3.5 py-2.5 text-[14px] outline-none transition-colors focus:border-maroon"
+          />
+          <button type="submit" disabled={!text.trim() || typing} aria-label={t("chat.send")} className="grid h-11 w-11 shrink-0 place-items-center bg-maroon text-ivory transition-colors hover:bg-ink disabled:opacity-40">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden><path d="M4 12 20 4l-6 16-2.5-6.5L4 12Z" /></svg>
+          </button>
+        </form>
+        {error ? (
+          <p className="bg-paper px-4 pb-3 text-[11.5px] text-maroon" role="alert">{error}</p>
+        ) : (
+          <p className="bg-paper px-4 pb-3 text-[10.5px] text-muted">{t("chat.privacy")}</p>
+        )}
+      </section>
+
+      {/* Launcher */}
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label={open ? t("chat.close") : t("chat.open")}
+        className={`fixed bottom-5 right-5 z-[71] flex h-12 items-center gap-2.5 rounded-full bg-maroon pl-4 pr-5 text-ivory shadow-[0_14px_34px_-12px_rgb(76_13_19/0.7)] transition-[transform,background-color] duration-300 hover:-translate-y-0.5 hover:bg-ink ${open ? "max-sm:hidden" : ""} ${drawerOpen && !open ? "pointer-events-none translate-y-24 opacity-0" : ""}`}
+      >
+        <span className="relative grid h-5 w-5 place-items-center">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`absolute transition-all duration-300 ${open ? "rotate-90 opacity-0" : ""}`}>
+            <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" />
+            <path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01" strokeWidth="2.2" />
+          </svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden className={`absolute transition-all duration-300 ${open ? "" : "-rotate-90 opacity-0"}`}>
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </span>
+        <span className="text-[13px] font-medium tracking-[0.02em]">{t("chat.open")}</span>
+        {unread > 0 && !open && (
+          <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-marigold px-1 text-[11px] font-semibold text-ink">{unread}</span>
+        )}
+      </button>
+    </div>
+  );
+}
