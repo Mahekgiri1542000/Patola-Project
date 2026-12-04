@@ -24,7 +24,11 @@ export type ReturnEvent = "ret_requested" | "ret_approved" | "ret_received" | "r
 const SMS_EVENTS = new Set<string>(["placed", "shipped", "out", "delivered", "cancelled", "ret_refunded"]);
 const LOW_STOCK = 3;
 
-const adminEmail = () => process.env.ADMIN_NOTIFY_EMAIL || process.env.ADMIN_EMAIL || "";
+// Where your alerts go: ADMIN_NOTIFY_EMAIL, else the admin login email or the Gmail you send from,
+// skipping addresses that can't receive mail (like admin@gujpatolas.local).
+const deliverable = (e?: string) => !!e && /@[^@\s]+\.[a-z]{2,}$/i.test(e) && !/\.(local|test|example|invalid|localhost)$/i.test(e);
+const adminEmail = () =>
+  [process.env.ADMIN_NOTIFY_EMAIL, process.env.ADMIN_EMAIL, process.env.SMTP_USER].map((e) => e?.trim()).find(deliverable) || "";
 const adminPhone = () => process.env.ADMIN_NOTIFY_PHONE || "";
 
 async function tFor(lang: string): Promise<{ t: T; dir: "ltr" | "rtl" }> {

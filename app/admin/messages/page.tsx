@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
-import { emailProvider, smsProvider } from "@/lib/messaging";
+import { emailProvider, providerSetup, smsProvider } from "@/lib/messaging";
 import { otpMode } from "@/lib/otp";
 import { TestButton } from "./TestButton";
 
@@ -49,6 +49,13 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
 
   const email = emailProvider();
   const sms = smsProvider();
+  // When a provider is chosen but not finished, say exactly which .env lines are still empty.
+  const hintFor = (kind: "email" | "sms", fallback: string) => {
+    const p = providerSetup(kind);
+    if (p.name && !p.known) return `"${p.name}" isn't a supported provider. Check ${kind === "email" ? "EMAIL_PROVIDER" : "SMS_PROVIDER"} in .env.`;
+    if (p.name && p.missing.length) return `${p.name} is chosen, but these are still empty in .env: ${p.missing.join(", ")}. Messages are only logged until then.`;
+    return fallback;
+  };
   const otp = otpMode();
   const qs = (patch: Partial<SP>) => {
     const p = new URLSearchParams(Object.entries({ ...sp, ...patch }).filter(([, v]) => v) as [string, string][]);
@@ -67,8 +74,8 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
-        <Setting label="Email" value={email ? `On · ${email}` : "Not set up"} ok={!!email} hint={email ? "Order emails are being sent." : "Messages are only logged below. Set EMAIL_PROVIDER in .env (Resend, Brevo or SMTP)."} />
-        <Setting label="SMS" value={sms ? `On · ${sms}` : "Not set up"} ok={!!sms} hint={sms ? "Order texts are being sent." : "Texts are only logged below. Set SMS_PROVIDER in .env (Fast2SMS or Twilio). Until then, checkout codes go by email."} />
+        <Setting label="Email" value={email ? `On · ${email}` : "Not set up"} ok={!!email} hint={email ? "Order emails are being sent." : hintFor("email", "Messages are only logged below. Set EMAIL_PROVIDER in .env (Resend, Brevo or SMTP).")} />
+        <Setting label="SMS" value={sms ? `On · ${sms}` : "Not set up"} ok={!!sms} hint={sms ? "Order texts are being sent." : hintFor("sms", "Texts are only logged below. Set SMS_PROVIDER in .env (Fast2SMS or Twilio). Until then, checkout codes go by email.")} />
         <Setting
           label="Mobile check at checkout"
           value={otp === "off" ? "Off" : otp === "all" ? "All orders" : "Cash on delivery only"}

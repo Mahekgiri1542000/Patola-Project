@@ -20,8 +20,25 @@ type Base = { template: string; orderId?: string | null };
 export type EmailMsg = Base & { to: string; subject: string; html: string; text: string };
 export type SmsMsg = Base & { to: string; body: string };
 
-export const emailProvider = () => (process.env.EMAIL_PROVIDER || "").trim().toLowerCase() || null;
-export const smsProvider = () => (process.env.SMS_PROVIDER || "").trim().toLowerCase() || null;
+// The settings each provider needs. A provider counts as switched on only when all of them are filled in;
+// until then messages are logged, not attempted (so a half-finished .env never makes checkout fail).
+const NEEDS: Record<string, string[]> = {
+  resend: ["RESEND_API_KEY", "EMAIL_FROM"],
+  brevo: ["BREVO_API_KEY", "EMAIL_FROM"],
+  smtp: ["SMTP_HOST", "SMTP_USER", "SMTP_PASS"], // sender defaults to SMTP_USER
+  fast2sms: ["FAST2SMS_API_KEY"],
+  twilio: ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM"],
+};
+const chosen = (key: string) => (process.env[key] || "").trim().toLowerCase() || null;
+/** What's chosen in .env and which of its settings are still empty (for Admin → Email & SMS). */
+export function providerSetup(kind: "email" | "sms") {
+  const name = chosen(kind === "email" ? "EMAIL_PROVIDER" : "SMS_PROVIDER");
+  const needs = name ? NEEDS[name] : undefined;
+  const missing = needs ? needs.filter((k) => !(process.env[k] || "").trim()) : [];
+  return { name, known: !!needs, missing, ready: !!needs && missing.length === 0 };
+}
+export const emailProvider = () => (providerSetup("email").ready ? chosen("EMAIL_PROVIDER") : null);
+export const smsProvider = () => (providerSetup("sms").ready ? chosen("SMS_PROVIDER") : null);
 export const storeName = () => process.env.STORE_NAME || "GUJ Patolas";
 export const siteUrl = () => (process.env.SITE_URL || "http://localhost:3000").replace(/\/+$/, "");
 
@@ -30,7 +47,8 @@ function parseFrom(v: string) {
   const m = v.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
   return m ? { name: m[1].replace(/^"|"$/g, "") || storeName(), email: m[2] } : { name: storeName(), email: v.trim() };
 }
-const fromAddress = () => process.env.EMAIL_FROM || `${storeName()} <no-reply@example.com>`;
+const fromAddress = () =>
+  process.env.EMAIL_FROM?.trim() || `${storeName()} <${process.env.SMTP_USER?.trim() || "no-reply@example.com"}>`;
 
 /** Indian 10-digit mobile → E.164. Other formats pass through. */
 export const e164 = (phone: string) => {
