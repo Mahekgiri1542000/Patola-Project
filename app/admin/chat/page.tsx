@@ -3,8 +3,9 @@ import { ChatConsole } from "./ChatConsole";
 
 export const metadata = { title: "Live chat" };
 
-export default async function AdminChatPage() {
+export default async function AdminChatPage({ searchParams }: { searchParams: Promise<{ thread?: string }> }) {
   await requireAdmin();
+  const { thread } = await searchParams;
   return (
     <div className="space-y-6">
       <div>
@@ -15,7 +16,7 @@ export default async function AdminChatPage() {
           Conversations marked <b>Waiting</b> asked for a person.
         </p>
       </div>
-      <ChatConsole />
+      <ChatConsole key={thread} initialThread={thread ?? null} />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use server";
 
 import { randomBytes } from "crypto";
+import { after } from "next/server";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { getClientIp, requireUser } from "@/lib/auth";
@@ -8,7 +9,9 @@ import { rateLimit } from "@/lib/rate-limit";
 import { checkoutSchema, couponCodeSchema } from "@/lib/validators";
 import { CouponError, claimCoupon, evaluateCoupon } from "@/lib/coupons";
 import { formatINR } from "@/lib/format";
-import { getT } from "@/lib/prefs";
+import { getPrefs, getT } from "@/lib/prefs";
+import { issueCheckoutOtp, otpRequired, phoneIsVerified, verifyCheckoutOtp } from "@/lib/otp";
+import { notifyOrder } from "@/lib/notify";
 import type { T } from "@/lib/i18n";
 
 export type CheckoutState = { error?: string; orderNumber?: string } | undefined;
@@ -116,6 +119,11 @@ export async function placeOrder(_: CheckoutState, fd: FormData): Promise<Checko
   }
   const data = parsed.data;
 
+  // Cash-on-delivery (or every order, per CHECKOUT_OTP) needs a mobile number confirmed by a one-time code.
+  const phoneVerified = await phoneIsVerified(user.id, data.phone, String(fd.get("otpToken") || "") || undefined);
+  if (otpRequired(data.paymentMethod) && !phoneVerified) return { error: t("otp.err.required") };
+  const { lang } = await getPrefs();
+
   // Merge duplicate lines
   const qty = new Map<string, number>();
   for (const i of data.items) qty.set(i.productId, Math.min(10, (qty.get(i.productId) ?? 0) + i.quantity));
@@ -161,6 +169,8 @@ export async function placeOrder(_: CheckoutState, fd: FormData): Promise<Checko
           pincode: data.pincode,
           notes: data.notes,
           paymentMethod: data.paymentMethod,
+          lang,
+          phoneVerified,
           subtotal,
           shipping,
           discount,
@@ -174,6 +184,10 @@ export async function placeOrder(_: CheckoutState, fd: FormData): Promise<Checko
       });
     });
     await audit("order.placed", { userId: user.id, detail: order.couponCode ? `${order.orderNumber} coupon=${order.couponCode}` : order.orderNumber });
+    // Remember the number on the account for next time.
+    if (!user.phone) await prisma.user.update({ where: { id: user.id }, data: { phone: data.phone } }).catch(() => null);
+    // Emails, SMS and the admin bell go out after the response, so the shopper isn't kept waiting.
+    after(() => notifyOrder(order.id, "placed"));
     return { orderNumber: order.orderNumber };
   } catch (e) {
     if (e instanceof StockError) return { error: e.message };
@@ -181,4 +195,28 @@ export async function placeOrder(_: CheckoutState, fd: FormData): Promise<Checko
     console.error("placeOrder failed", e);
     return { error: t("checkout.errFailed") };
   }
+}
+
+/* ── Mobile number check (one-time code) ── */
+
+export type OtpState = { ok?: boolean; resendIn?: number; error?: string; token?: string };
+
+export async function sendCheckoutCode(phone: string): Promise<OtpState> {
+  const user = await requireUser("/checkout");
+  const t = await getT();
+  if (!rateLimit(`otp-ip:${await getClientIp()}`, 10, 15 * 60_000).ok) return { error: t("otp.err.rate") };
+  const { lang } = await getPrefs();
+  const res = await issueCheckoutOtp(user, String(phone).trim(), lang);
+  if ("ok" in res) return { ok: true, resendIn: res.resendIn };
+  if (res.error === "cooldown") return { ok: true, resendIn: res.resendIn };
+  return { error: t(`otp.err.${res.error}`) };
+}
+
+export async function verifyCheckoutCode(phone: string, code: string): Promise<OtpState> {
+  const user = await requireUser("/checkout");
+  const t = await getT();
+  const res = await verifyCheckoutOtp(user.id, String(phone).trim(), String(code).trim());
+  if ("ok" in res) return { ok: true, token: res.token };
+  if (res.error === "wrong") return { error: t("otp.err.wrong", { left: res.left }) };
+  return { error: t(`otp.err.${res.error}`) };
 }

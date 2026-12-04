@@ -564,3 +564,9 @@ a.adm-tile:hover { transform: translateY(-3px); box-shadow: 0 1px 2px rgb(23 18 
 .adm-area { animation: adm-fade 1s ease 0.9s both; }
 @keyframes adm-draw { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .adm-line { animation: none; stroke-dasharray: none; } .adm-area { animation: none; } }
+/* Admin notifications: the bell swings when there's something unread; toasts slide in */
+.adm-ring { transform-origin: 50% 2px; animation: adm-ring 2.4s ease-in-out infinite; }
+.adm-toast { animation: adm-toast 0.45s var(--ease-out-expo) both; }
+@keyframes adm-ring { 0%, 70%, 100% { rotate: 0deg; } 74% { rotate: 14deg; } 80% { rotate: -12deg; } 86% { rotate: 8deg; } 92% { rotate: -4deg; } }
+@keyframes adm-toast { from { opacity: 0; transform: translateX(24px) scale(0.98); } }
+@media (prefers-reduced-motion: reduce) { .adm-ring, .adm-toast { animation: none; } }

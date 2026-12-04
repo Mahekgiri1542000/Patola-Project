@@ -28,9 +28,10 @@ async function post(body: object) {
   return res.json();
 }
 
-export function ChatConsole() {
+// initialThread: opened from a notification link (/admin/chat?thread=…).
+export function ChatConsole({ initialThread = null }: { initialThread?: string | null }) {
   const [threads, setThreads] = useState<Thread[]>([]);
-  const [active, setActive] = useState<string | null>(null);
+  const [active, setActive] = useState<string | null>(initialThread);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);

@@ -11,6 +11,7 @@ const GROUPS: Record<string, string> = {
   account: "Sign-in & account",
   orders: "Orders, tracking & returns",
   chat: "Chat assistant",
+  notify: "Customer emails, SMS & verification code",
 };
 
 type Row = { key: string; group: string; en: string; builtin: string; saved: string | null };

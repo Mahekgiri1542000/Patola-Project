@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { formatINR } from "@/lib/format";
 import { getT, localizeCoupons } from "@/lib/prefs";
 import type { T } from "@/lib/i18n";
+import { otpMode, verifiedPhones } from "@/lib/otp";
 import { CheckoutForm } from "./CheckoutForm";
 
 export async function generateMetadata() {
@@ -36,6 +37,7 @@ export default async function CheckoutPage() {
     <div className="mx-auto max-w-[1400px] px-5 pb-12 pt-10 md:px-10">
       <CheckoutForm
         defaults={{ name: user.name, email: user.email, phone: user.phone ?? "" }}
+        otp={{ mode: otpMode(), verified: await verifiedPhones(user.id) }}
         offers={(await localizeCoupons(offers)).map((c) => ({ code: c.code, label: c.description || couponLabel(c, t) }))}
       />
     </div>

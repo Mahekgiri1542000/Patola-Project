@@ -94,6 +94,8 @@ model Order {
   trackingUrl    String?
   shippedAt      DateTime?
   deliveredAt    DateTime?
+  lang           String          @default("en") // customer's language when ordering: their emails and SMS use it
+  phoneVerified  Boolean         @default(false) // mobile confirmed with a one-time code at checkout
   items          OrderItem[]
   shipmentEvents ShipmentEvent[]
   returns        ReturnRequest[]
@@ -250,4 +252,54 @@ model ContentTranslation {
 
   @@id([lang, entity, entityId, field])
   @@index([entity, entityId])
+}
+
+// Bell in the admin panel: new orders, chats, returns, low stock.
+model Notification {
+  id        String    @id @default(cuid())
+  type      String // ORDER_NEW | ORDER_CANCELLED | CHAT_NEW | CHAT_HANDOFF | CHAT_MESSAGE | RETURN_NEW | STOCK_LOW
+  title     String
+  body      String
+  href      String
+  refId     String? // order or chat thread id, to avoid repeats
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([readAt])
+  @@index([type, refId])
+}
+
+// Every email and SMS the store sends (or would send, when no provider is set up).
+model MessageLog {
+  id        String   @id @default(cuid())
+  channel   String // EMAIL | SMS
+  to        String
+  subject   String?
+  body      String // plain text (the email's HTML is built from the same data)
+  template  String // e.g. order.placed, otp.checkout, admin.order
+  status    String // SENT | FAILED | LOGGED (no provider configured)
+  provider  String?
+  error     String?
+  orderId   String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([orderId])
+}
+
+// One-time codes (checkout mobile verification). Only a hash of the code is stored.
+model OtpCode {
+  id         String    @id @default(cuid())
+  purpose    String // checkout
+  userId     String?
+  target     String // the mobile number
+  codeHash   String
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([purpose, target])
+  @@index([userId])
 }

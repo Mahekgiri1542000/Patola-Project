@@ -21,6 +21,11 @@ const P = {
   arrowDown: <path d="M7 10l5 5 5-5" />,
   arrowRight: <path d="M5 12h14M13 6l6 6-6 6" />,
   alert: <><path d="M12 3 2 20h20L12 3Z" /><path d="M12 10v4M12 17h.01" /></>,
+  bell: <><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8Z" /><path d="M10.3 20a2 2 0 0 0 3.4 0" /></>,
+  mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>,
+  sound: <><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /></>,
+  mute: <><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="m16 9 5 6M21 9l-5 6" /></>,
+  check: <path d="m5 12 5 5 9-10" />,
 } as const;
 
 export type IconName = keyof typeof P;

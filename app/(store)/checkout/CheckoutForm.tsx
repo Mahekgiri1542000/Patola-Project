@@ -8,6 +8,7 @@ import { formatINR } from "@/lib/format";
 import { usePrefs } from "@/components/prefs/PrefsProvider";
 import { Field, SelectField, TextAreaField } from "@/components/forms/Field";
 import { placeOrder, previewCoupon, type CheckoutState, type CouponPreview } from "./actions";
+import { PhoneVerify } from "./PhoneVerify";
 
 type Offer = { code: string; label: string };
 type Applied = Extract<CouponPreview, { ok: true }>;
@@ -136,7 +137,11 @@ function Section({ n, title, children }: { n: string; title: string; children: R
   );
 }
 
-export function CheckoutForm({ defaults, offers }: { defaults: { name: string; email: string; phone: string }; offers: Offer[] }) {
+export function CheckoutForm({ defaults, offers, otp }: {
+  defaults: { name: string; email: string; phone: string };
+  offers: Offer[];
+  otp: { mode: "cod" | "all" | "off"; verified: string[] };
+}) {
   const { items, subtotal, clear, ready } = useCart();
   const { t, money, cur } = usePrefs();
   // Orders are charged in INR; show the visitor's currency alongside as an estimate.
@@ -146,6 +151,12 @@ export function CheckoutForm({ defaults, offers }: { defaults: { name: string; e
   const discount = coupon ? Math.min(coupon.discount, subtotal) : 0;
   const total = subtotal - discount;
   const lineItems = items.map((i) => ({ productId: i.productId, quantity: i.quantity }));
+  // Mobile-number check: only for the payment methods that need it, and only for numbers not verified before.
+  const [phone, setPhone] = useState(defaults.phone);
+  const [method, setMethod] = useState("COD");
+  const [phoneOk, setPhoneOk] = useState(false);
+  const otpNeeded = otp.mode !== "off" && (otp.mode === "all" || method === "COD") && !otp.verified.includes(phone);
+  const blocked = otpNeeded && !phoneOk;
 
   useEffect(() => {
     if (state?.orderNumber) clear();
@@ -207,8 +218,9 @@ export function CheckoutForm({ defaults, offers }: { defaults: { name: string; e
         <div className="space-y-14">
           <Section n="01" title={t("checkout.secContact")}>
             <Field id="name" label={t("checkout.fullName")} icon="user" required defaultValue={defaults.name} autoComplete="name" />
-            <Field id="phone" label={t("checkout.mobile")} icon="phone" required defaultValue={defaults.phone} inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} autoComplete="tel-national" title={t("checkout.mobileTitle")} />
+            <Field id="phone" label={t("checkout.mobile")} icon="phone" required defaultValue={defaults.phone} inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} autoComplete="tel-national" title={t("checkout.mobileTitle")} onChange={(e) => setPhone(e.target.value.trim())} />
             <Field id="email" type="email" label={t("checkout.email")} icon="mail" required defaultValue={defaults.email} autoComplete="email" hint={t("checkout.emailHint")} className="sm:col-span-2" />
+            {otp.mode !== "off" && <PhoneVerify phone={phone} needed={otpNeeded} mode={otp.mode} onVerified={setPhoneOk} />}
           </Section>
 
           <Section n="02" title={t("checkout.secDelivery")}>
@@ -228,7 +240,7 @@ export function CheckoutForm({ defaults, offers }: { defaults: { name: string; e
                 key={value}
                 className="group relative flex cursor-pointer gap-4 border border-line bg-paper p-5 transition-colors hover:border-ink/40 has-checked:border-ink has-checked:bg-ivory sm:col-span-2"
               >
-                <input type="radio" name="paymentMethod" value={value} defaultChecked={i === 0} className="peer sr-only" />
+                <input type="radio" name="paymentMethod" value={value} defaultChecked={i === 0} onChange={() => setMethod(value)} className="peer sr-only" />
                 <span className="mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-full border border-ink/40 peer-checked:border-maroon peer-focus-visible:outline peer-focus-visible:outline-marigold" aria-hidden>
                   <span className="h-2 w-2 scale-0 rounded-full bg-maroon transition-transform group-has-checked:scale-100" />
                 </span>
@@ -280,7 +292,8 @@ export function CheckoutForm({ defaults, offers }: { defaults: { name: string; e
           {cur !== "INR" && <p className="-mt-3 text-right text-xs text-muted">{t("bag.inrNote")}</p>}
           {discount > 0 && <p className="-mt-3 text-right text-xs text-teal">{t("checkout.youSave", { amt: formatINR(discount) })}</p>}
           {state?.error && <p className="alert-error" role="alert">{state.error}</p>}
-          <button className="btn btn-primary w-full" disabled={pending || !ready}>
+          {blocked && <p className="text-sm text-maroon">{t("otp.needed")}</p>}
+          <button className="btn btn-primary w-full" disabled={pending || !ready || blocked}>
             {pending ? t("checkout.placing") : t("checkout.place", { amt: formatINR(total) + approx(total) })}
           </button>
           <ul className="grid grid-cols-3 gap-2 border-t border-ink/10 pt-5 text-center font-mono text-[9px] tracking-[0.12em] text-muted uppercase">

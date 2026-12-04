@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 import { getClientIp, getCurrentUser } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { getT } from "@/lib/prefs";
+import { after } from "next/server";
+import { notifyChat } from "@/lib/notify";
 import { agentIsActive, assistantReply, createThread, findThread, INTENTS, toWire } from "@/lib/chat";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +44,7 @@ export async function POST(req: Request) {
 
   const user = await getCurrentUser();
   let thread = await findThread();
+  const isNew = !thread;
   if (!thread) thread = await createThread(user?.id ?? null, page?.startsWith("/") ? page : null);
   else if (user && !thread.userId) thread = await prisma.chatThread.update({ where: { id: thread.id }, data: { userId: user.id } });
 
@@ -62,6 +65,11 @@ export async function POST(req: Request) {
     where: { id: thread.id },
     data: { status, lastMessageAt: new Date(), unreadAdmin: { increment: 1 } },
   });
+
+  // Admin bell (and email/SMS when the visitor asks for a person).
+  const threadId = thread.id;
+  const kind = status === "WAITING" && thread.status !== "WAITING" ? "handoff" : isNew ? "new" : "message";
+  after(() => notifyChat(threadId, kind, body));
 
   return NextResponse.json({ messages: created.map(toWire), agent: agentIsActive(thread) });
 }

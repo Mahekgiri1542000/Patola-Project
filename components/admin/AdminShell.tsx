@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { logoutAction } from "@/app/(store)/account/actions";
 import { Icon, type IconName } from "./icons";
+import { NotificationBell } from "./NotificationBell";
 
 export const NAV_COOKIE = "gp_admin_nav";
 
@@ -38,6 +39,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
   {
     title: "Settings",
     items: [
+      { href: "/admin/messages", label: "Email & SMS", icon: "mail" },
       { href: "/admin/languages", label: "Languages", icon: "languages" },
       { href: "/admin/security", label: "Security log", icon: "security" },
     ],
@@ -50,7 +52,7 @@ const isActive = (path: string, href: string) => (href === "/admin" ? path === "
 
 export function AdminShell({
   admin,
-  counts,
+  counts: initialCounts,
   collapsed: initialCollapsed,
   children,
 }: {
@@ -63,6 +65,8 @@ export function AdminShell({
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
+  // Badge counts start from the server and are refreshed by the notification bell.
+  const [counts, setCounts] = useState(initialCounts);
 
   const current = useMemo(() => [...ALL].reverse().find((i) => isActive(path, i.href)) ?? ALL[0], [path]);
   const isSubpage = path !== current.href;
@@ -229,6 +233,7 @@ export function AdminShell({
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
+            <NotificationBell onCounts={setCounts} />
             <button onClick={() => setPalette(true)} className="adm-search" aria-label="Search (Ctrl K)">
               <Icon name="search" size={16} />
               <span className="hidden md:inline">Search or jump to…</span>

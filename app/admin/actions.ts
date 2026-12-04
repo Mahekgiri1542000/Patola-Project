@@ -8,6 +8,8 @@ import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth";
 import { slugify } from "@/lib/format";
 import { recordShipmentEvent } from "@/lib/shipping";
+import { after } from "next/server";
+import { notifyOrder, notifyReturn, type OrderEvent, type ReturnEvent } from "@/lib/notify";
 import {
   categorySchema,
   couponSchema,
@@ -135,6 +137,7 @@ export async function updateOrder(_: AdminFormState, fd: FormData): Promise<Admi
   const parsed = orderUpdateSchema.safeParse(formToObject(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { id, status, paymentStatus } = parsed.data;
+  const before = await prisma.order.findUnique({ where: { id }, select: { status: true } });
 
   await prisma.$transaction(async (tx) => {
     const order = await tx.order.findUniqueOrThrow({ where: { id }, include: { items: true } });
@@ -161,6 +164,9 @@ export async function updateOrder(_: AdminFormState, fd: FormData): Promise<Admi
   });
 
   await audit("order.updated", { userId: admin.id, detail: `${id} → ${status}/${paymentStatus}` });
+  // Tell the customer when the order moves to a new stage.
+  const EVENT: Record<string, OrderEvent> = { CONFIRMED: "confirmed", SHIPPED: "shipped", DELIVERED: "delivered", CANCELLED: "cancelled" };
+  if (before && before.status !== status && EVENT[status]) after(() => notifyOrder(id, EVENT[status]));
   revalidatePath("/admin", "layout");
   return { ok: "Order updated." };
 }
@@ -250,6 +256,8 @@ export async function saveShipment(_: AdminFormState, fd: FormData): Promise<Adm
     }
   });
   await audit("order.shipment", { userId: admin.id, detail: `${order.orderNumber} ${courier} ${trackingNumber}` });
+  // First shipment, or a corrected tracking number: send the customer the tracking details.
+  if (order.trackingNumber !== trackingNumber) after(() => notifyOrder(id, "shipped"));
   revalidatePath(`/admin/orders/${id}`);
   return { ok: "Shipment saved. The customer can now track it." };
 }
@@ -316,7 +324,25 @@ export async function updateReturn(_: AdminFormState, fd: FormData): Promise<Adm
   });
 
   await audit("return.updated", { userId: admin.id, detail: `${rr.order.orderNumber} → ${status}${refundAmount ? ` ₹${refundAmount}` : ""}` });
+  const REVENT: Record<string, ReturnEvent> = { APPROVED: "ret_approved", RECEIVED: "ret_received", REJECTED: "ret_rejected", REFUNDED: "ret_refunded" };
+  if (rr.status !== status && REVENT[status]) after(() => notifyReturn(id, REVENT[status]));
   revalidatePath("/admin/returns");
   revalidatePath(`/admin/orders/${rr.orderId}`);
   return { ok: "Return updated." };
+}
+
+// ---------------- Email & SMS ----------------
+
+export async function sendTestMessage(_: AdminFormState, _fd: FormData): Promise<AdminFormState> {
+  const admin = await requireAdmin();
+  const { sendTestMessages } = await import("@/lib/notify");
+  const r = await sendTestMessages();
+  await audit("messages.test", { userId: admin.id, detail: `email=${r.email} sms=${r.sms}` });
+  revalidatePath("/admin/messages");
+  if (!r.emailTo && !r.smsTo) return { error: "Set ADMIN_NOTIFY_EMAIL (or ADMIN_EMAIL) and/or ADMIN_NOTIFY_PHONE in .env first." };
+  const parts = [
+    r.emailTo ? (r.email ? `Test email sent to ${r.emailTo}.` : `Email to ${r.emailTo} was not sent (see the log below).`) : null,
+    r.smsTo ? (r.sms ? `Test SMS sent to ${r.smsTo}.` : `SMS to ${r.smsTo} was not sent (see the log below).`) : null,
+  ].filter(Boolean);
+  return r.email || r.sms ? { ok: parts.join(" ") } : { error: parts.join(" ") };
 }

@@ -8,6 +8,8 @@ import { rateLimit } from "@/lib/rate-limit";
 import { RETURN_WINDOW_DAYS, returnDeadline } from "@/lib/format";
 import { returnRequestSchema } from "@/lib/validators";
 import { getT } from "@/lib/prefs";
+import { after } from "next/server";
+import { notifyOrder, notifyReturn } from "@/lib/notify";
 
 export type ReturnState = { error?: string; ok?: string } | undefined;
 
@@ -50,6 +52,7 @@ export async function requestReturn(_: ReturnState, fd: FormData): Promise<Retur
     const fresh = await prisma.order.findUnique({ where: { id: order.id } });
     if (fresh?.status !== "CANCELLED") return { error: t("returns.err.cantCancel") };
     await audit("order.cancelled.customer", { userId: user.id, detail: order.orderNumber });
+    after(() => notifyOrder(order.id, "cancelled", { byCustomer: true }));
     revalidatePath(`/account/orders/${order.id}`);
     return { ok: t(order.paymentStatus === "PAID" ? "returns.ok.cancelledRefund" : "returns.ok.cancelled") };
   }
@@ -58,7 +61,8 @@ export async function requestReturn(_: ReturnState, fd: FormData): Promise<Retur
   if (!deadline) return { error: t("returns.err.notDelivered") };
   if (deadline < new Date()) return { error: t("returns.err.closed", { days: RETURN_WINDOW_DAYS }) };
 
-  await prisma.returnRequest.create({ data: { orderId: order.id, type: "RETURN", reason, details } });
+  const rr = await prisma.returnRequest.create({ data: { orderId: order.id, type: "RETURN", reason, details } });
+  after(() => notifyReturn(rr.id, "ret_requested"));
   await audit("return.requested", { userId: user.id, detail: `${order.orderNumber} · ${reason}` });
   revalidatePath(`/account/orders/${order.id}`);
   return { ok: t("returns.ok.requested") };

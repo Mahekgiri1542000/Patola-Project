@@ -1,6 +1,6 @@
 # Work progress: GUJ Patolas store
 
-Handover notes. Last updated 3 December 2026 (admin dashboard redesign added).
+Handover notes. Last updated 4 December 2026 (notifications, email, SMS and checkout OTP added).
 
 For setup, the security design and the go-live checklist, read [README.md](README.md) first. This file covers what has been built, what was tested, and what is still open.
 
@@ -52,7 +52,33 @@ The client's brief from the call: the first impression is the last impression. W
 - Checked in the browser, in Hindi with USD: no console errors, and the opening, scroll effects and page transition all work.
 - To see the opening again: open a new private window, or delete the `gp_intro` cookie.
 
-### Admin redesign (latest round)
+### Notifications, email, SMS and checkout OTP (latest round)
+- **Admin bell** ([components/admin/NotificationBell.tsx](components/admin/NotificationBell.tsx), API [app/api/admin/notifications/route.ts](app/api/admin/notifications/route.ts)):
+  - Checks every 15 seconds and alerts on: new orders, customer cancellations, return requests, low stock and sold out, new chats, new chat messages, and customers asking for a person.
+  - New alerts pop up bottom-right with a chime (can be muted) and as desktop alerts (once allowed).
+  - The sidebar badges stay live, and a chat alert opens that exact conversation.
+- **Customer email** at every order step: placed, confirmed, shipped (with tracking), out for delivery, delivered, cancelled, and return requested, approved, received, rejected or refunded.
+  - **SMS** for placed, shipped, out for delivery, delivered, cancelled and refunded.
+  - Messages go out in the language the customer ordered in (stored as `Order.lang`). The text is editable in Admin → Languages → "Customer emails, SMS & verification code".
+  - Branded email layout in [lib/notify.ts](lib/notify.ts).
+- **Admin email and SMS** for each new order and when a chat customer asks for a person, sent to `ADMIN_NOTIFY_EMAIL` and `ADMIN_NOTIFY_PHONE`.
+- **Mobile check (OTP) at checkout** ([lib/otp.ts](lib/otp.ts), [app/(store)/checkout/PhoneVerify.tsx](app/(store)/checkout/PhoneVerify.tsx)):
+  - A 6-digit SMS code for cash-on-delivery orders (`CHECKOUT_OTP` = cod, all or off). Valid 10 minutes, 5 tries, resend after 30 seconds, rate-limited.
+  - Only a hash of the code is stored. A number stays verified for that customer for 180 days.
+  - If SMS isn't working, the code is emailed instead.
+- **Providers** ([lib/messaging.ts](lib/messaging.ts)):
+  - Email: Resend, Brevo or SMTP (for example Gmail). SMS: Fast2SMS or Twilio. All set in `.env`; see `.env.example`.
+  - With no provider, nothing is sent and every message is only logged.
+- **Admin → Email & SMS** (`/admin/messages`): shows provider status, has a "send a test" button, and lists the log of every message, with phone numbers and emails partly hidden.
+- New database tables: `Notification`, `MessageLog`, `OtpCode`. New order columns: `lang`, `phoneVerified`. Added package: `nodemailer` 10.6.3.
+- **Tested in the browser (4 Dec):**
+  - Code sent and logged; a wrong code shows "4 tries left"; the right code verifies; changing the number asks again.
+  - COD order GP261204-AA6D33 placed: customer email and SMS, your email, and bell alerts ("New order", "Sold out").
+  - Cancelled by the customer: stock restored, cancellation email and SMS, bell alert.
+  - A chat asking for a person: bell alert and your email.
+  - All messages were logged only, because no provider is set up yet.
+
+### Admin redesign
 A modern back-office layout. It is scoped to the `.admin` class, so the storefront look is unchanged.
 - **Frame** ([components/admin/AdminShell.tsx](components/admin/AdminShell.tsx), used by [app/admin/layout.tsx](app/admin/layout.tsx)):
   - Sidebar with icons, grouped into Overview, Sales, Catalogue, People and Settings.
@@ -134,6 +160,7 @@ Firewall, rate limits, CSRF check, CSP nonce, account lockout, 2FA, an audit log
 | 2 | **Admin → Languages not checked in a browser** | It type-checks and builds, but the admin's 2FA was reset, so I couldn't sign in. Sign in as admin, set up 2FA, then test: add a language, translate a few strings and a product, enable it, and switch to it on the store. |
 | 3 | **Test data to delete** | Test customer `qa.customer@example.test` and order `GP261203-2B059C`, with one item still in that customer's bag. The seed also adds 24 demo orders for `demo.customer@example.com`. Remove all of these before launch. |
 | 4 | Language cookie changed unexpectedly | During testing, `gp_prefs` switched to English without anyone using the picker. The app only writes it when someone chooses a language, so it was probably another session sharing the same Chrome profile. Not confirmed. If you see it again, investigate. |
+| 5c | **Turn on real email and SMS** | Nothing reaches phones or inboxes until a provider is set in `.env` (see section 2, "Notifications…", and `.env.example`). Then press "Send a test" on Admin → Email & SMS. |
 | 5b | Check the new admin screens in a browser | Sign in as admin and go through the dashboard, sidebar collapse, Ctrl K search, the phone menu and each admin page. Not done yet because admin sign-in needs the owner's 2FA phone. |
 | 5a | Client sign-off on the new opening and animations | Show the client the opening on a fresh visit (private window). If they want it shorter or longer, see the timing note in section 2. |
 | 5 | Placeholder content | The marketing copy (testimonials, "40+ weaver families", certifications) is placeholder text. Replace it with real content. |
