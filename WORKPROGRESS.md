@@ -148,6 +148,8 @@ Firewall, rate limits, CSRF check, CSP nonce, account lockout, 2FA, an audit log
 3. The order-detail page had no browser-tab title. Added `orders.pageTitle` ([lib/i18n/dict/orders.ts](lib/i18n/dict/orders.ts)).
 4. Product artwork changed with the language because it was generated from the translated name. `ProductImage` now takes `seed={product.slug}`, and every place that uses it passes the slug.
 
+**Shop grid fix (4 Dec 2026):** after a filter, sort or column switch on `/shop`, some product cards stayed invisible and left blank gaps. The cause was in the scroll animation: React reuses the same cards in a new order, but the card's "reveal when scrolled to" position was not re-measured. [components/motion/MotionRoot.tsx](components/motion/MotionRoot.tsx) now re-measures after every page change, ignoring counter ticks. It also re-measures when the page height changes, through a ResizeObserver. Tested by sorting (discount, then new) and by the price filter while scrolled down: no hidden cards.
+
 **Text that stays in English on purpose:** reviewer names and cities, courier names (Delhivery, Blue Dart, India Post), authenticator app names, the customer's own address and email, and currency symbols.
 
 ---

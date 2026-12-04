@@ -187,31 +187,49 @@ export function MotionRoot() {
     const scan = () => {
       frame = 0;
       if (!alive) return;
-      let changed = false;
+      // Any change to the page can move elements (a filtered or re-sorted product grid reuses and reorders
+      // the same cards), so scroll positions are always re-measured; otherwise a card moved up into view
+      // keeps waiting for a scroll position it will never reach and stays invisible.
+      // A trigger whose start is already passed fires on refresh, so the moved cards appear.
       for (const [el, undo] of cleanups) {
         if (!el.isConnected) {
           undo();
           cleanups.delete(el);
-          changed = true;
         }
       }
       document.querySelectorAll<HTMLElement>(SELECTOR).forEach((el) => {
         const undo = animate(el, reduced);
         if (undo) cleanups.set(el, undo);
-        changed = true;
       });
-      if (changed) ScrollTrigger.refresh();
+      ScrollTrigger.refresh();
     };
 
     document.fonts.ready.then(scan);
-    const mo = new MutationObserver(() => {
+    const mo = new MutationObserver((records) => {
+      // Counters rewrite their text every frame; that never moves anything, so it's not worth a re-measure.
+      if (records.every((r) => r.target instanceof HTMLElement && r.target.hasAttribute("data-count"))) return;
       if (!frame) frame = requestAnimationFrame(scan);
     });
     mo.observe(document.body, { childList: true, subtree: true });
 
+    // Layout changes that add no elements (grid column switch, images loading, accordions) change the
+    // page height: re-measure then too.
+    let lastH = document.body.scrollHeight;
+    let resizeTimer = 0;
+    const ro = new ResizeObserver(() => {
+      const h = document.body.scrollHeight;
+      if (h === lastH) return;
+      lastH = h;
+      clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => ScrollTrigger.refresh(), 120);
+    });
+    ro.observe(document.body);
+
     return () => {
       alive = false;
       mo.disconnect();
+      ro.disconnect();
+      clearTimeout(resizeTimer);
       cancelAnimationFrame(frame);
       cleanups.forEach((undo) => undo());
     };
