@@ -77,7 +77,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const notCancelled = { status: { not: "CANCELLED" } };
 
   const [periodOrders, prevAgg, prevCustomers, periodCustomers, byStatus, lowStock, recent, top, pendingOrders, openReturns, waitingChats] = await Promise.all([
-    prisma.order.findMany({ where: { ...notCancelled, createdAt: { gte: since } }, select: { createdAt: true, total: true } }),
+    // Revenue is net of refunds on returned orders (cancelled orders are left out altogether).
+    prisma.order.findMany({ where: { ...notCancelled, createdAt: { gte: since } }, select: { createdAt: true, total: true, returns: { where: { status: "REFUNDED" }, select: { refundAmount: true } } } }),
     prisma.order.aggregate({ where: { ...notCancelled, createdAt: { gte: prevSince, lt: since } }, _sum: { total: true }, _count: true }),
     prisma.user.count({ where: { role: "CUSTOMER", createdAt: { gte: prevSince, lt: since } } }),
     prisma.user.findMany({ where: { role: "CUSTOMER", createdAt: { gte: since } }, select: { createdAt: true } }),
@@ -101,7 +102,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const at = new Map(series.map((s, i) => [s.date, i]));
   for (const o of periodOrders) {
     const i = at.get(dayKey(o.createdAt));
-    if (i !== undefined) { series[i].revenue += o.total; series[i].orders++; }
+    const refunded = o.returns.reduce((n, r) => n + (r.refundAmount ?? 0), 0);
+    if (i !== undefined) { series[i].revenue += Math.max(0, o.total - refunded); series[i].orders++; }
   }
   for (const c of periodCustomers) {
     const i = at.get(dayKey(c.createdAt));
@@ -111,7 +113,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const revenue = series.reduce((s, d) => s + d.revenue, 0);
   const orders = periodOrders.length;
   const aov = orders ? Math.round(revenue / orders) : 0;
-  const prevRevenue = prevAgg._sum.total ?? 0;
+  const prevRefunds = await prisma.returnRequest.aggregate({
+    where: { status: "REFUNDED", order: { ...notCancelled, createdAt: { gte: prevSince, lt: since } } },
+    _sum: { refundAmount: true },
+  });
+  const prevRevenue = Math.max(0, (prevAgg._sum.total ?? 0) - (prevRefunds._sum.refundAmount ?? 0));
   const prevAov = prevAgg._count ? Math.round(prevRevenue / prevAgg._count) : 0;
   // Running average order value, so the sparkline shows its trend rather than daily noise.
   let runRev = 0, runOrd = 0;

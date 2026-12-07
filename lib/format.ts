@@ -28,7 +28,7 @@ export function parseImages(json: string): string[] {
 }
 
 export const ORDER_STATUSES = ["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"] as const;
-export const PAYMENT_STATUSES = ["UNPAID", "PAID", "REFUNDED"] as const;
+export const PAYMENT_STATUSES = ["UNPAID", "PAID", "PARTLY_REFUNDED", "REFUNDED"] as const;
 export const WEAVES = ["Single Ikat", "Double Ikat", "Semi Double Ikat", "Bandhani", "Kutchi Weave"] as const;
 
 export function discountPct(price: number, compareAt?: number | null) {
@@ -48,6 +48,17 @@ export const SHIPMENT_LABELS: Record<string, string> = {
 export const COURIERS = ["Delhivery", "Blue Dart", "DTDC", "India Post", "Ekart", "Xpressbees", "Shiprocket", "Other"] as const;
 
 export const RETURN_STATUSES = ["REQUESTED", "APPROVED", "RECEIVED", "REFUNDED", "REJECTED"] as const;
+
+/**
+  Where a return or refund request can go next. Refunded and rejected are final.
+  A cancellation refund (type CANCEL) is created already approved and can only be refunded: the order is
+  cancelled and the money was paid, so it can't be rejected and there's nothing to receive back.
+*/
+export function nextReturnStatuses(type: string, status: string): string[] {
+  if (type === "CANCEL") return status === "APPROVED" ? ["REFUNDED"] : [];
+  const next: Record<string, string[]> = { REQUESTED: ["APPROVED", "REJECTED"], APPROVED: ["RECEIVED", "REFUNDED", "REJECTED"], RECEIVED: ["REFUNDED"] };
+  return next[status] ?? [];
+}
 export const RETURN_REASONS = [
   "Received a damaged or defective piece",
   "Received the wrong item",

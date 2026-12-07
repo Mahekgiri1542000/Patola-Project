@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { updateOrder, type AdminFormState } from "@/app/admin/actions";
 import { ORDER_STATUSES, PAYMENT_STATUSES } from "@/lib/format";
 
-const label = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
+const label = (s: string) => (s.charAt(0) + s.slice(1).toLowerCase()).replace(/_/g, " ");
 
 export function OrderStatusForm({ id, status, paymentStatus }: { id: string; status: string; paymentStatus: string }) {
   const [state, action, pending] = useActionState<AdminFormState, FormData>(updateOrder, undefined);

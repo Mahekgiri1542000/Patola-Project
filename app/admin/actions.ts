@@ -6,9 +6,9 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { requirePermission } from "@/lib/auth";
-import { slugify } from "@/lib/format";
+import { nextReturnStatuses, slugify } from "@/lib/format";
 import { recordShipmentEvent } from "@/lib/shipping";
-import { returnStock, syncParents } from "@/lib/bundles";
+import { OutOfStock, returnStock, syncParents, takeStock } from "@/lib/bundles";
 import { after } from "next/server";
 import { notifyOrder, notifyReturn, type OrderEvent, type ReturnEvent } from "@/lib/notify";
 import {
@@ -176,17 +176,40 @@ export async function updateOrder(_: AdminFormState, fd: FormData): Promise<Admi
   const { id, status, paymentStatus } = parsed.data;
   const before = await prisma.order.findUnique({ where: { id }, select: { status: true } });
 
+  const current = await prisma.order.findUnique({ where: { id }, include: { returns: true } });
+  if (!current) return { error: "Order not found." };
+  const reopening = current.status === "CANCELLED" && status !== "CANCELLED";
+  // A cancelled order whose money has gone back can't be re-opened (it would need paying again).
+  if (reopening && current.returns.some((r) => r.type === "CANCEL" && r.status === "REFUNDED")) {
+    return { error: "This order was cancelled and refunded, so it can't be re-opened. Ask the customer to order again." };
+  }
+
+  try {
   await prisma.$transaction(async (tx) => {
-    const order = await tx.order.findUniqueOrThrow({ where: { id }, include: { items: true } });
-    // Return stock when an order is cancelled; take it again if un-cancelled.
+    const order = await tx.order.findUniqueOrThrow({ where: { id }, include: { items: true, returns: true } });
+    // Return stock when an order is cancelled; take it again (only if it's still there) when re-opened.
     const delta = status === "CANCELLED" && order.status !== "CANCELLED" ? 1 : order.status === "CANCELLED" && status !== "CANCELLED" ? -1 : 0;
     if (delta !== 0) {
       for (const i of order.items) {
-        if (i.productId) await returnStock(tx, i.productId, delta * i.quantity);
+        if (!i.productId) continue;
+        if (delta > 0) await returnStock(tx, i.productId, i.quantity);
+        else {
+          const prod = await tx.product.findUnique({ where: { id: i.productId }, select: { id: true, name: true, type: true } });
+          if (prod) await takeStock(tx, prod, i.quantity);
+        }
       }
       // A cancelled order gives its coupon use back.
       if (order.couponId) {
         await tx.coupon.updateMany({ where: { id: order.couponId, ...(delta > 0 ? { usedCount: { gt: 0 } } : {}) }, data: { usedCount: { increment: -delta } } });
+      }
+      const open = order.returns.find((r) => r.status !== "REJECTED" && r.status !== "REFUNDED");
+      if (delta > 0 && paymentStatus === "PAID" && !open) {
+        // Cancelled after payment: record the refund that's owed, so it shows under Returns until it's paid back.
+        await tx.returnRequest.create({ data: { orderId: id, type: "CANCEL", reason: "Cancelled by the shop", status: "APPROVED", refundAmount: order.total } });
+      }
+      if (delta < 0) {
+        // Re-opened before the refund was paid: the refund is no longer owed.
+        await tx.returnRequest.updateMany({ where: { orderId: id, type: "CANCEL", status: "APPROVED" }, data: { status: "REJECTED", adminNote: "Order re-opened by the shop" } });
       }
     }
     await tx.order.update({
@@ -199,6 +222,10 @@ export async function updateOrder(_: AdminFormState, fd: FormData): Promise<Admi
       },
     });
   });
+  } catch (e) {
+    if (e instanceof OutOfStock) return { error: `Can't re-open: not enough stock of “${e.product.name}” any more (${e.product.stock} left).` };
+    throw e;
+  }
 
   await audit("order.updated", { userId: admin.id, detail: `${id} → ${status}/${paymentStatus}` });
   // Tell the customer when the order moves to a new stage.
@@ -334,8 +361,22 @@ export async function updateReturn(_: AdminFormState, fd: FormData): Promise<Adm
 
   const rr = await prisma.returnRequest.findUnique({ where: { id }, include: { order: { include: { items: true } } } });
   if (!rr) return { error: "Request not found." };
+  // Only forward moves (see nextReturnStatuses); a finished request can still get a note or reference.
+  if (status !== rr.status && !nextReturnStatuses(rr.type, rr.status).includes(status)) {
+    return { error: `A ${rr.status.toLowerCase()} request can't be changed to ${status.toLowerCase()}.` };
+  }
   if (refundAmount !== undefined && refundAmount > rr.order.total) return { error: `Refund can't be more than the order total (₹${rr.order.total}).` };
-  if (status === "REFUNDED" && !refundAmount && !rr.refundAmount) return { error: "Enter the refund amount." };
+  const amount = refundAmount ?? rr.refundAmount ?? 0;
+  if (status === "REFUNDED" && rr.status !== "REFUNDED") {
+    if (amount <= 0) return { error: "Enter the refund amount." };
+    // Money can only go back if it was received.
+    if (!["PAID", "PARTLY_REFUNDED"].includes(rr.order.paymentStatus)) {
+      return { error: "This order isn't marked as paid, so there's nothing to refund. If the customer did pay (e.g. cash on delivery), set the order's payment to Paid first." };
+    }
+  }
+  if (rr.status === "REFUNDED" && refundAmount !== undefined && refundAmount !== rr.refundAmount) {
+    return { error: "This refund is already done; its amount can't be changed." };
+  }
 
   await prisma.$transaction(async (tx) => {
     let restocked = rr.restocked;
@@ -357,7 +398,8 @@ export async function updateReturn(_: AdminFormState, fd: FormData): Promise<Adm
         restocked,
       },
     });
-    if (status === "REFUNDED") await tx.order.update({ where: { id: rr.orderId }, data: { paymentStatus: "REFUNDED" } });
+    // Full or part refund of what was paid.
+    if (status === "REFUNDED") await tx.order.update({ where: { id: rr.orderId }, data: { paymentStatus: amount >= rr.order.total ? "REFUNDED" : "PARTLY_REFUNDED" } });
   });
 
   await audit("return.updated", { userId: admin.id, detail: `${rr.order.orderNumber} → ${status}${refundAmount ? ` ₹${refundAmount}` : ""}` });

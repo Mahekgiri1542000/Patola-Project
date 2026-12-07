@@ -41,6 +41,7 @@ export const en = {
   "orders.pay.UNPAID": "Unpaid",
   "orders.pay.PAID": "Paid",
   "orders.pay.REFUNDED": "Refunded",
+  "orders.pay.PARTLY_REFUNDED": "Partly refunded",
 
   /* ── Order progress ── */
   "orders.step.PENDING": "Placed",
@@ -207,6 +208,7 @@ export const hi: Tr<typeof en> = {
   "orders.pay.UNPAID": "भुगतान बाकी",
   "orders.pay.PAID": "भुगतान हो गया",
   "orders.pay.REFUNDED": "रिफ़ंड हो गया",
+  "orders.pay.PARTLY_REFUNDED": "आंशिक रिफ़ंड",
 
   "orders.step.PENDING": "ऑर्डर दिया",
   "orders.step.CONFIRMED": "पुष्टि हुई",
@@ -369,6 +371,7 @@ export const gu: Tr<typeof en> = {
   "orders.pay.UNPAID": "ચુકવણી બાકી",
   "orders.pay.PAID": "ચુકવણી થઈ ગઈ",
   "orders.pay.REFUNDED": "રિફંડ થઈ ગયું",
+  "orders.pay.PARTLY_REFUNDED": "આંશિક રિફંડ",
 
   "orders.step.PENDING": "ઓર્ડર આપ્યો",
   "orders.step.CONFIRMED": "પુષ્ટિ થઈ",

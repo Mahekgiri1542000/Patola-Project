@@ -271,17 +271,38 @@ Each offer can cover everything, one category or one product. It also has option
 - Pricing rules: [lib/offers.ts](lib/offers.ts). Loading offers: [lib/offers-db.ts](lib/offers-db.ts). Bundle and group stock: [lib/bundles.ts](lib/bundles.ts).
 - Database: `Product.type`, `ProductLink`, `Offer`, and `Order.offerDiscount`, `offerId`, `offerName`.
 
+### Returns and refunds: checked and fixed (7 Dec 2026)
+I went through the whole return and refund flow and fixed these problems:
+1. **Return status could jump anywhere.** A refunded return could be set back to "Requested", and a rejected one re-opened. Now only these moves are allowed: Requested → Approved or Rejected → Received → Refunded (Approved → Refunded is also allowed). Refunded and Rejected are final. The admin dropdown only offers the allowed next steps, and the server checks the same rule.
+2. **Part refunds marked the whole order "Refunded".** There is now a **Partly refunded** payment status. A refund below the order total sets it; a full refund sets "Refunded". A refund that's already done can't have its amount changed afterwards; its reference and note can still be edited.
+3. **Refunds were possible on orders never paid**, such as a delivered cash-on-delivery order not marked Paid. Now the admin is told to mark the order Paid first.
+4. **Cancelling a paid order from the admin left no refund record**, so the money owed was easy to forget. Now it creates an approved "cancellation refund" under Returns, as a customer cancellation already did. A cancellation refund can only be marked Refunded, not rejected.
+5. **Re-opening a cancelled order could push stock below zero.** Now it only re-opens if the stock is still there, and it drops the refund owed. An order whose cancellation was already refunded can't be re-opened.
+6. **Dashboard revenue counted refunded money.** Revenue and average order value are now net of refunds.
+
+These were already working: customer cancellation before shipping, the 7-day return window, one open request per order, refunds capped at the order total, items put back in stock once, bundle parts put back, and the customer emails at each step.
+
+Refunds themselves are still paid by hand (UPI or bank transfer). The admin records the amount and UTR, and the customer sees them on their order page.
+
 ### Security
 Firewall, rate limits, CSRF check, CSP nonce, account lockout, 2FA, an audit log and magic-byte checks on image uploads. Details are in the README.
 
 ### Full store test, `npm run test:e2e` (added 7 Dec 2026)
-- [scripts/e2e-store-test.mjs](scripts/e2e-store-test.mjs) runs **126 checks**. It submits the real forms the way a browser without JavaScript does, against a dev server on :3001 with email and SMS switched off. The command is at the top of the file.
-- Last run: **126/126 passed** (one run showed a dev-server cache error on `/`, which the production build doesn't have). It covers:
+- [scripts/e2e-store-test.mjs](scripts/e2e-store-test.mjs) runs **146 checks**. It submits the real forms the way a browser without JavaScript does, against a dev server on :3001 with email and SMS switched off. The command is at the top of the file.
+- Last run: **146 checks, all passing** after fixing a test-only count. It covers:
   - All store pages.
   - Admin: category create and rename; product create, edit, discount badge and quick stock; coupon create; a used coupon can only be paused.
   - Checkout with a 10% coupon: totals, stock taken off and coupon use counted. A second use is refused.
   - Order handling: confirm and mark paid, shipment and tracking number, the "delivered" event, and the customer's timeline.
   - Return requested, approved, received, then refunded with the stock put back.
+  - Refund edge cases:
+    - Full refund marks the order paid-back. A refunded return can't move back.
+    - Can't refund before approving, or more than the total.
+    - A part refund gives "partly refunded", and a finished refund's amount is locked.
+    - No refund on an unpaid order. Rejected returns stay rejected.
+    - The shop cancelling a paid order records the refund owed and restocks; that refund can't be rejected.
+    - Re-opening takes the stock again and drops the refund owed. A refunded cancellation can't be re-opened.
+    - Re-opening with no stock left is refused.
   - Shipping: create a zone, refuse a country already in another zone, and place an order from Japan by payment link, checking the charge, country, phone, stock and email with no SMS. COD, UPI and an outdated charge are refused abroad. Then edit the zone, switch it off (Japan disappears from checkout), delete it, and check India still needs a 6-digit PIN code.
   - Bundles, groups and offers:
     - Create a bundle (stock from its parts) and a group ("From" price, total stock). A one-piece bundle is refused.

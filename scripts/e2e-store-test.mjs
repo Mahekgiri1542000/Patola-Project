@@ -235,6 +235,93 @@ try {
   rr = await p.returnRequest.findUnique({ where: { id: rr.id } });
   prod = await p.product.findUnique({ where: { id: prod.id } });
   check("Refund recorded and items restocked", rr.status === "REFUNDED" && rr.refundAmount === order.total && prod.stock === 6, `${rr.status} ₹${rr.refundAmount} stock ${prod.stock} ${r.error.join(" ")}`);
+  order = await p.order.findUnique({ where: { id: order.id } });
+  check("Full refund marks the order refunded", order.paymentStatus === "REFUNDED", order.paymentStatus);
+  r = await submit(`/admin/orders/${order.id}`, sa, { has: (f) => f.html.includes(rr.id) && f.html.includes('name="status"'), set: { status: "REQUESTED" } });
+  check("A refunded return can't be moved back", (await p.returnRequest.findUnique({ where: { id: rr.id } })).status === "REFUNDED" && r.error.length > 0, r.error.join(" "));
+  check("Customer sees the refund", (await get(`/account/orders/${order.id}`, cu)).html.includes("UPI-QA-1"));
+
+  /* 7b. Refund edge cases (orders made directly in the database, to stay under the checkout rate limit) */
+  console.log("\n── Refund edge cases");
+  const fixture = (extra) =>
+    p.order.create({
+      data: {
+        orderNumber: `QA${stamp}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`, userId: C.id, email: C.email, name: "QA Customer", phone: "9876543210",
+        address: "12 Test Street, Pol area", city: "Patan", state: "Gujarat", pincode: "384265", subtotal: 18000, shipping: 0, total: 18000, paymentMethod: "UPI",
+        items: { create: [{ productId: prod.id, name: prod.name, sku: prod.sku, price: 18000, quantity: 1 }] },
+        ...extra,
+      },
+    });
+  const returnFor = async (o) => {
+    await submit(`/account/orders/${o.id}`, cu, { formHtml: await actionForm("requestReturn", { orderId: o.id }), has: "requestReturn", set: { type: "RETURN", reason: "Colour or weave differs from the photos", details: "QA edge case" } });
+    return p.returnRequest.findFirst({ where: { orderId: o.id } });
+  };
+  const setReturn = (o, ret, set) => submit(`/admin/orders/${o.id}`, sa, { has: (f) => f.html.includes(ret.id) && f.html.includes('name="status"'), set });
+
+  // Part refund
+  let po = await fixture({ status: "DELIVERED", paymentStatus: "PAID", deliveredAt: new Date() });
+  made.orders.push(po.id);
+  let pr = await returnFor(po);
+  check("Return requested on a second order", !!pr, "no request");
+  r = await setReturn(po, pr, { status: "REFUNDED", refundAmount: "5000" });
+  check("Can't refund before approving", (await p.returnRequest.findUnique({ where: { id: pr.id } })).status === "REQUESTED" && r.error.length > 0, r.error.join(" "));
+  await setReturn(po, pr, { status: "APPROVED" });
+  r = await setReturn(po, pr, { status: "REFUNDED", refundAmount: "20000" });
+  check("Refund can't exceed the order total", (await p.returnRequest.findUnique({ where: { id: pr.id } })).status === "APPROVED" && r.error.some((e) => e.includes("more than")), r.error.join(" "));
+  r = await setReturn(po, pr, { status: "REFUNDED", refundAmount: "5000", refundRef: "UPI-QA-PART" });
+  po = await p.order.findUnique({ where: { id: po.id } });
+  check("Part refund: order shows 'partly refunded'", po.paymentStatus === "PARTLY_REFUNDED", `${po.paymentStatus} ${r.error.join(" ")}`);
+  r = await setReturn(po, pr, { status: "REFUNDED", refundAmount: "9000" });
+  check("A done refund's amount can't be changed", (await p.returnRequest.findUnique({ where: { id: pr.id } })).refundAmount === 5000, r.error.join(" "));
+
+  // Refund on an order that was never paid
+  const uo = await fixture({ status: "DELIVERED", paymentStatus: "UNPAID", paymentMethod: "COD", deliveredAt: new Date() });
+  made.orders.push(uo.id);
+  const ur = await returnFor(uo);
+  await setReturn(uo, ur, { status: "APPROVED" });
+  r = await setReturn(uo, ur, { status: "REFUNDED", refundAmount: "18000" });
+  check("No refund on an order not marked paid", (await p.returnRequest.findUnique({ where: { id: ur.id } })).status === "APPROVED" && r.error.some((e) => e.includes("isn't marked as paid")), r.error.join(" "));
+  r = await setReturn(uo, ur, { status: "REJECTED", adminNote: "QA rejected" });
+  check("Reject a return", (await p.returnRequest.findUnique({ where: { id: ur.id } })).status === "REJECTED", r.error.join(" "));
+  r = await setReturn(uo, ur, { status: "APPROVED" });
+  check("A rejected return stays rejected", (await p.returnRequest.findUnique({ where: { id: ur.id } })).status === "REJECTED", r.error.join(" "));
+
+  // The shop cancels a paid order
+  prod = await p.product.findUnique({ where: { id: prod.id } });
+  const s0 = prod.stock;
+  await p.product.update({ where: { id: prod.id }, data: { stock: { decrement: 1 } } }); // as checkout would have
+  let co = await fixture({ status: "CONFIRMED", paymentStatus: "PAID" });
+  made.orders.push(co.id);
+  r = await submit(`/admin/orders/${co.id}`, sa, { has: 'name="paymentStatus"', set: { status: "CANCELLED", paymentStatus: "PAID" } });
+  let cr = await p.returnRequest.findFirst({ where: { orderId: co.id } });
+  check("Cancelling a paid order records the refund owed", cr?.type === "CANCEL" && cr.status === "APPROVED" && cr.refundAmount === 18000, r.error.join(" ") || JSON.stringify(cr));
+  check("…and puts the stock back", (await p.product.findUnique({ where: { id: prod.id } })).stock === s0);
+  check("Refund owed shows under Returns", (await get("/admin/returns", sa)).html.includes(co.orderNumber));
+  r = await setReturn(co, cr, { status: "REJECTED" });
+  check("A cancellation refund can't be rejected", (await p.returnRequest.findUnique({ where: { id: cr.id } })).status === "APPROVED", r.error.join(" "));
+  r = await submit(`/admin/orders/${co.id}`, sa, { has: 'name="paymentStatus"', set: { status: "CONFIRMED", paymentStatus: "PAID" } });
+  co = await p.order.findUnique({ where: { id: co.id } });
+  cr = await p.returnRequest.findUnique({ where: { id: cr.id } });
+  check("Re-opening takes the stock again and drops the refund owed", co.status === "CONFIRMED" && cr.status === "REJECTED" && (await p.product.findUnique({ where: { id: prod.id } })).stock === s0 - 1, `${co.status} ${cr.status} ${r.error.join(" ")}`);
+  r = await submit(`/admin/orders/${co.id}`, sa, { has: 'name="paymentStatus"', set: { status: "CANCELLED", paymentStatus: "PAID" } });
+  cr = await p.returnRequest.findFirst({ where: { orderId: co.id, status: "APPROVED" } });
+  r = await setReturn(co, cr, { status: "REFUNDED", refundAmount: "18000", refundRef: "UPI-QA-CANCEL" });
+  co = await p.order.findUnique({ where: { id: co.id } });
+  check("Cancellation refunded in full", co.paymentStatus === "REFUNDED" && (await p.returnRequest.findUnique({ where: { id: cr.id } })).status === "REFUNDED", `${co.paymentStatus} ${r.error.join(" ")}`);
+  r = await submit(`/admin/orders/${co.id}`, sa, { has: 'name="paymentStatus"', set: { status: "CONFIRMED", paymentStatus: "PAID" } });
+  check("A refunded cancellation can't be re-opened", (await p.order.findUnique({ where: { id: co.id } })).status === "CANCELLED" && r.error.some((e) => e.includes("can't be re-opened")), r.error.join(" "));
+  // Re-open with no stock left
+  await p.product.update({ where: { id: prod.id }, data: { stock: { decrement: 1 } } });
+  let zo = await fixture({ status: "CONFIRMED", paymentStatus: "UNPAID" });
+  made.orders.push(zo.id);
+  await submit(`/admin/orders/${zo.id}`, sa, { has: 'name="paymentStatus"', set: { status: "CANCELLED", paymentStatus: "UNPAID" } });
+  check("Cancelling an unpaid order records no refund", (await p.returnRequest.count({ where: { orderId: zo.id } })) === 0);
+  const keep = (await p.product.findUnique({ where: { id: prod.id } })).stock;
+  await p.product.update({ where: { id: prod.id }, data: { stock: 0 } });
+  r = await submit(`/admin/orders/${zo.id}`, sa, { has: 'name="paymentStatus"', set: { status: "CONFIRMED", paymentStatus: "UNPAID" } });
+  zo = await p.order.findUnique({ where: { id: zo.id } });
+  check("Can't re-open when the stock has gone (no negative stock)", zo.status === "CANCELLED" && (await p.product.findUnique({ where: { id: prod.id } })).stock === 0 && r.error.some((e) => e.includes("not enough stock")), `${zo.status} ${r.error.join(" ")}`);
+  await p.product.update({ where: { id: prod.id }, data: { stock: keep } }); // back to where the next steps expect it
 
   /* 6b. Shipping zones and an order from abroad */
   console.log("\n── Shipping zones (international)");
@@ -290,8 +377,9 @@ try {
   } else check("No orders to a country whose zone is off (skipped: 'Rest of the world' is on)", true);
   r = await submit("/admin/shipping", sa, { formHtml: await actionForm("deleteZone", { id: zone.id }), has: "deleteZone" });
   check("Delete zone", !(await p.shippingZone.findUnique({ where: { id: zone.id } })), r.error.join(" ") || r.ok.join(" "));
+  const cBefore = await p.order.count({ where: { userId: C.id } });
   r = await submit("/checkout", cu, { has: 'name="items"', set: { items: JSON.stringify([{ productId: prod.id, quantity: 1 }]), name: "QA Customer", phone: "9876543210", email: C.email, address: "12 Test Street, Pol area", city: "Patan", state: "Gujarat", pincode: "38426", paymentMethod: "UPI", country: "IN" } });
-  check("India still needs a 6-digit PIN code", (await p.order.count({ where: { userId: C.id } })) === 1, r.error.join(" "));
+  check("India still needs a 6-digit PIN code", (await p.order.count({ where: { userId: C.id } })) === cBefore && r.error.some((e) => e.includes("PIN")), r.error.join(" "));
 
   /* 6c. Bundles, grouped products and automatic offers */
   console.log("\n── Bundles, groups and offers");
