@@ -218,7 +218,7 @@ A modern back-office layout. It is scoped to the `.admin` class, so the storefro
   | Rest of the world | **Off** | Example charges |
 
   To start selling abroad, set your real prices and press "Switch on". On another database, run `npm run db:shipping` (the seed does this too).
-- **Checkout** has a Country list built from the zones that are on. Outside India:
+- **Checkout** has a Country list built from the zones that are on. The country is picked automatically, and the customer can change it. It tries, in order: the customer's last order, the visitor's country (Cloudflare's `CF-IPCountry` header, once the site runs behind Cloudflare), and the currency they chose (USD → USA, GBP → UK, AED → UAE, CAD → Canada, AUD → Australia). Otherwise it's India. The zone's charge is added straight away. Outside India:
   - The address takes a postal code and an optional region, and the phone takes an international number (+ country code).
   - The summary shows the charge, the delivery time, and "Add ₹X more for free delivery".
   - The payment method is **"Pay by secure payment link"**: the order is placed, and your team emails a card payment link. On the admin order page, an unpaid order like this shows a reminder to send the link and mark it Paid before shipping.

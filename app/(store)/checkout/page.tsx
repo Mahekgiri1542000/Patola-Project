@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { formatINR } from "@/lib/format";
@@ -21,6 +22,8 @@ function couponLabel(c: { type: string; value: number; minSubtotal: number; maxD
   return parts.join(" ");
 }
 
+const CURRENCY_COUNTRY: Record<string, string> = { USD: "US", GBP: "GB", AED: "AE", CAD: "CA", AUD: "AU" };
+
 export default async function CheckoutPage() {
   const user = await requireUser("/checkout");
   const t = await getT();
@@ -36,14 +39,18 @@ export default async function CheckoutPage() {
     take: 3,
   });
   // Destinations come from the shipping zones that are switched on (Admin → Shipping).
-  const [zones, { lang }, last] = await Promise.all([
+  const [zones, { lang, cur }, last, hdrs] = await Promise.all([
     activeZones(),
     getPrefs(),
     prisma.order.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, select: { country: true } }),
+    headers(),
   ]);
   const codes = shippableCountries(zones);
   const countries = codes.map((c) => ({ code: c, name: countryName(c, lang) }));
-  const country = last && codes.includes(last.country) ? last.country : codes.includes("IN") ? "IN" : (codes[0] ?? "IN");
+  // Country picked for the customer (they can change it): their last order's, else where they are browsing from
+  // (Cloudflare's country header, when the site runs behind it), else the currency they chose, else India.
+  const guesses = [last?.country, hdrs.get("cf-ipcountry")?.toUpperCase(), CURRENCY_COUNTRY[cur], "IN", codes[0]];
+  const country = guesses.find((c): c is string => !!c && codes.includes(c)) ?? "IN";
   return (
     <div className="mx-auto max-w-[1400px] px-5 pb-12 pt-10 md:px-10">
       <CheckoutForm
