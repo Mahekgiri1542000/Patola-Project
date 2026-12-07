@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { staffWith } from "@/lib/auth";
 import { toWire, type ChatFile, type ChatMeta } from "@/lib/chat";
-import { checkFiles, saveChatFiles } from "@/lib/chat-files";
+import { checkFiles, deleteChatFiles, saveChatFiles } from "@/lib/chat-files";
 import { publish } from "@/lib/chat-bus";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +57,18 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("reply"), threadId: z.string().min(1).max(40), body: z.string().trim().max(2000).default("") }),
   z.object({ action: z.literal("read"), threadId: z.string().min(1).max(40) }),
   z.object({ action: z.literal("close"), threadId: z.string().min(1).max(40) }),
+  z.object({ action: z.literal("edit"), threadId: z.string().min(1).max(40), messageId: z.string().min(1).max(40), body: z.string().trim().max(2000) }),
+  z.object({ action: z.literal("delete"), threadId: z.string().min(1).max(40), messageId: z.string().min(1).max(40) }),
+  z.object({ action: z.literal("deleteThread"), threadId: z.string().min(1).max(40) }),
 ]);
+
+const metaOf = (m: { meta: string | null }): ChatMeta => {
+  try {
+    return (m.meta ? JSON.parse(m.meta) : null) ?? {};
+  } catch {
+    return {};
+  }
+};
 
 // JSON, or multipart form data for a reply with photos/PDFs (action, threadId, body, up to 3 "file" fields).
 export async function POST(req: Request) {
@@ -106,6 +117,41 @@ export async function POST(req: Request) {
     publish({ type: "thread", threadId: thread.id, audience: "admin" });
     return NextResponse.json({ message: toWire(msg) });
   }
+  // Edit a staff reply (customers' and the assistant's words are never rewritten).
+  if (d.action === "edit") {
+    const msg = await prisma.chatMessage.findFirst({ where: { id: d.messageId, threadId: thread.id } });
+    if (!msg) return NextResponse.json({ error: "Message not found" }, { status: 404 });
+    if (msg.sender !== "AGENT") return NextResponse.json({ error: "Only your team's replies can be edited" }, { status: 403 });
+    const meta = metaOf(msg);
+    if (!d.body && !meta.files?.length) return NextResponse.json({ error: "The message can't be empty. Delete it instead." }, { status: 400 });
+    const updated = await prisma.chatMessage.update({
+      where: { id: msg.id },
+      data: { body: d.body, meta: JSON.stringify({ ...meta, edited: new Date().toISOString() } satisfies ChatMeta) },
+    });
+    publish({ type: "edited", threadId: thread.id, message: toWire(updated) });
+    return NextResponse.json({ message: toWire(updated) });
+  }
+
+  // Delete one message (any sender), with its attachments.
+  if (d.action === "delete") {
+    const msg = await prisma.chatMessage.findFirst({ where: { id: d.messageId, threadId: thread.id } });
+    if (!msg) return NextResponse.json({ error: "Message not found" }, { status: 404 });
+    await prisma.chatMessage.delete({ where: { id: msg.id } });
+    await deleteChatFiles(metaOf(msg).files ?? []);
+    publish({ type: "deleted", threadId: thread.id, ids: [msg.id] });
+    publish({ type: "thread", threadId: thread.id, audience: "admin" });
+    return NextResponse.json({ ok: true });
+  }
+
+  // Delete the whole conversation, its messages and every attachment in it.
+  if (d.action === "deleteThread") {
+    const msgs = await prisma.chatMessage.findMany({ where: { threadId: thread.id }, select: { meta: true } });
+    await prisma.chatThread.delete({ where: { id: thread.id } }); // messages go with it (cascade)
+    await deleteChatFiles(msgs.flatMap((m) => metaOf(m).files ?? []));
+    publish({ type: "threadDeleted", threadId: thread.id });
+    return NextResponse.json({ ok: true });
+  }
+
   await prisma.chatThread.update({
     where: { id: thread.id },
     data: d.action === "read" ? { unreadAdmin: 0 } : { status: "CLOSED", unreadAdmin: 0, agentActiveAt: null },

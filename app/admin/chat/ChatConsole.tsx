@@ -17,7 +17,7 @@ type Msg = {
   id: string;
   sender: "VISITOR" | "BOT" | "AGENT";
   body: string;
-  meta: { products?: { name: string; slug: string; price: number }[]; files?: ChatFile[] } | null;
+  meta: { products?: { name: string; slug: string; price: number }[]; files?: ChatFile[]; edited?: string } | null;
   createdAt: string;
 };
 
@@ -25,7 +25,25 @@ type LiveEvent =
   | { type: "hello" }
   | { type: "messages"; threadId: string; messages: Msg[]; agent: boolean }
   | { type: "thread"; threadId: string }
-  | { type: "typing"; threadId: string; from: "VISITOR" | "AGENT" };
+  | { type: "typing"; threadId: string; from: "VISITOR" | "AGENT" }
+  | { type: "edited"; threadId: string; message: Msg }
+  | { type: "deleted"; threadId: string; ids: string[] }
+  | { type: "threadDeleted"; threadId: string };
+
+function TrashIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+    </svg>
+  );
+}
+function PencilIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4" />
+    </svg>
+  );
+}
 
 /** Add messages not already shown, in time order. */
 const mergeMsgs = (prev: Msg[], incoming: Msg[]) => {
@@ -64,6 +82,11 @@ export function ChatConsole({ initialThread = null }: { initialThread?: string |
   const convo = useRef<HTMLElement>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  // Message tools: editing one of your replies, and the inline "are you sure?" for deletes.
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [confirmDel, setConfirmDel] = useState<string | null>(null); // message id
+  const [confirmThread, setConfirmThread] = useState(false);
+  const [busy, setBusy] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const last = useRef<string | null>(null);
   const activeRef = useRef(active);
@@ -101,6 +124,16 @@ export function ChatConsole({ initialThread = null }: { initialThread?: string |
         if (e.from === "VISITOR") setTypingIn((m) => ({ ...m, [e.threadId]: Date.now() }));
         return;
       }
+      if (e.type === "edited" && e.threadId === activeRef.current) {
+        setMessages((prev) => prev.map((m) => (m.id === e.message.id ? e.message : m)));
+      }
+      if (e.type === "deleted" && e.threadId === activeRef.current) {
+        setMessages((prev) => prev.filter((m) => !e.ids.includes(m.id)));
+      }
+      if (e.type === "threadDeleted" && e.threadId === activeRef.current) {
+        setActive(null);
+        setMessages([]);
+      }
       if (e.type === "messages") {
         setTypingIn((m) => ({ ...m, [e.threadId]: 0 }));
         if (e.threadId === activeRef.current) {
@@ -129,6 +162,9 @@ export function ChatConsole({ initialThread = null }: { initialThread?: string |
   useEffect(() => {
     if (!active) return;
     loadMessages(active, true);
+    setEditing(null);
+    setConfirmDel(null);
+    setConfirmThread(false);
   }, [active, loadMessages]);
 
   useEffect(() => {
@@ -169,6 +205,55 @@ export function ChatConsole({ initialThread = null }: { initialThread?: string |
     setFiles([]);
     setEmojiOpen(false);
   }, [active]);
+
+  // Change the text of one of your replies.
+  const saveEdit = async () => {
+    if (!active || !editing) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { message } = await post({ action: "edit", threadId: active, messageId: editing.id, body: editing.text });
+      setMessages((prev) => prev.map((m) => (m.id === message.id ? message : m)));
+      setEditing(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't save the change");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteMessage = async (id: string) => {
+    if (!active) return;
+    setBusy(true);
+    setError("");
+    try {
+      await post({ action: "delete", threadId: active, messageId: id });
+      setMessages((prev) => prev.filter((m) => m.id !== id));
+      setConfirmDel(null);
+      loadThreads();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't delete the message");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteThread = async () => {
+    if (!active) return;
+    setBusy(true);
+    setError("");
+    try {
+      await post({ action: "deleteThread", threadId: active });
+      setActive(null);
+      setMessages([]);
+      setConfirmThread(false);
+      loadThreads();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't delete the conversation");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const reply = async () => {
     if (!active || (!text.trim() && !files.length)) return;
@@ -283,12 +368,47 @@ export function ChatConsole({ initialThread = null }: { initialThread?: string |
                   Mark resolved
                 </button>
               )}
+              {confirmThread ? (
+                <span className="flex items-center gap-2 border border-[#8a1c1c]/30 bg-[#f8e6e4] px-3 py-1.5 text-xs text-[#8a1c1c]">
+                  Delete this whole chat and its files? This can't be undone.
+                  <button type="button" disabled={busy} onClick={deleteThread} className="font-semibold underline disabled:opacity-50">Delete</button>
+                  <button type="button" onClick={() => setConfirmThread(false)} className="underline">Cancel</button>
+                </span>
+              ) : (
+                <button type="button" onClick={() => setConfirmThread(true)} className="btn btn-outline btn-sm gap-1.5 text-[#8a1c1c]" title="Delete this conversation, every message and attachment">
+                  <TrashIcon className="h-3.5 w-3.5" /> Delete chat
+                </button>
+              )}
             </header>
 
             <div ref={list} className="flex-1 space-y-3 overflow-y-auto px-5 py-5">
               {messages.map((m) => (
-                <div key={m.id} className={`flex flex-col ${m.sender === "AGENT" ? "items-end" : "items-start"}`}>
-                  {m.body && (
+                <div key={m.id} className={`group/msg flex flex-col ${m.sender === "AGENT" ? "items-end" : "items-start"}`}>
+                  {editing?.id === m.id ? (
+                    <div className="w-full max-w-[75%]">
+                      <label htmlFor={`edit-${m.id}`} className="sr-only">Edit message</label>
+                      <textarea
+                        id={`edit-${m.id}`}
+                        autoFocus
+                        rows={3}
+                        maxLength={2000}
+                        value={editing.text}
+                        onChange={(e) => setEditing({ id: m.id, text: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.shiftKey) {
+                            e.preventDefault();
+                            saveEdit();
+                          }
+                          if (e.key === "Escape") setEditing(null);
+                        }}
+                        className="input w-full resize-y text-sm"
+                      />
+                      <div className="mt-1.5 flex justify-end gap-2">
+                        <button type="button" onClick={() => setEditing(null)} className="btn btn-outline btn-sm">Cancel</button>
+                        <button type="button" onClick={saveEdit} disabled={busy} className="btn btn-primary btn-sm">{busy ? "Saving…" : "Save"}</button>
+                      </div>
+                    </div>
+                  ) : m.body && (
                     <p
                       className={`max-w-[75%] whitespace-pre-line break-words px-3.5 py-2.5 text-sm leading-relaxed ${
                         m.sender === "AGENT" ? "bg-maroon text-ivory" : m.sender === "BOT" ? "border border-dashed border-line bg-ivory text-ink/80" : "border border-line bg-ivory"
@@ -307,8 +427,32 @@ export function ChatConsole({ initialThread = null }: { initialThread?: string |
                       ))}
                     </ul>
                   )}
-                  <span className="mt-1 text-[10.5px] text-muted">
-                    {m.sender === "AGENT" ? "You" : m.sender === "BOT" ? "Assistant" : current.name} · {new Date(m.createdAt).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                  <span className="mt-1 flex items-center gap-2 text-[10.5px] text-muted">
+                    <span>
+                      {m.sender === "AGENT" ? "You" : m.sender === "BOT" ? "Assistant" : current.name} · {new Date(m.createdAt).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                      {m.meta?.edited && <span title={`Edited ${new Date(m.meta.edited).toLocaleString()}`}> · edited</span>}
+                    </span>
+                    {/* Tools: shown on hover (always on touch screens) */}
+                    {confirmDel === m.id ? (
+                      <span className="flex items-center gap-1.5 text-[#8a1c1c]">
+                        Delete this message?
+                        <button type="button" disabled={busy} onClick={() => deleteMessage(m.id)} className="font-semibold underline disabled:opacity-50">Delete</button>
+                        <button type="button" onClick={() => setConfirmDel(null)} className="underline">Cancel</button>
+                      </span>
+                    ) : (
+                      editing?.id !== m.id && (
+                        <span className="flex items-center gap-0.5 opacity-100 transition-opacity md:opacity-0 md:group-hover/msg:opacity-100 md:focus-within:opacity-100">
+                          {m.sender === "AGENT" && (
+                            <button type="button" onClick={() => setEditing({ id: m.id, text: m.body })} aria-label="Edit message" title="Edit" className="grid h-6 w-6 place-items-center rounded hover:bg-ink/10 hover:text-ink">
+                              <PencilIcon className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          <button type="button" onClick={() => setConfirmDel(m.id)} aria-label="Delete message" title="Delete" className="grid h-6 w-6 place-items-center rounded hover:bg-[#f8e6e4] hover:text-[#8a1c1c]">
+                            <TrashIcon className="h-3.5 w-3.5" />
+                          </button>
+                        </span>
+                      )
+                    )}
                   </span>
                 </div>
               ))}

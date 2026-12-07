@@ -10,7 +10,10 @@ import type { WireMessage } from "./chat";
 export type ChatEvent =
   | { type: "messages"; threadId: string; messages: WireMessage[]; agent: boolean }
   | { type: "thread"; threadId: string; audience: "admin" } // status, unread count or list order changed
-  | { type: "typing"; threadId: string; from: "VISITOR" | "AGENT"; audience?: "admin" };
+  | { type: "typing"; threadId: string; from: "VISITOR" | "AGENT"; audience?: "admin" }
+  | { type: "edited"; threadId: string; message: WireMessage } // staff changed a reply
+  | { type: "deleted"; threadId: string; ids: string[] } // staff removed messages
+  | { type: "threadDeleted"; threadId: string }; // staff removed the whole conversation
 
 const bus = () => (globalThis as { __gpChatBus?: EventEmitter }).__gpChatBus;
 

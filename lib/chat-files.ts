@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 /*
@@ -64,6 +64,16 @@ export async function saveChatFiles(files: File[]): Promise<ChatAttachment[] | n
     out.push({ id, ext: ext!, name: cleanName(f.name, ext!), size: buf.length });
   }
   return out;
+}
+
+/** Removes stored attachments (when staff delete a message or a conversation). Missing files are ignored. */
+export async function deleteChatFiles(files: { id: string; ext: string }[]) {
+  await Promise.all(
+    files
+      .map((f) => `${f.id}.${f.ext}`)
+      .filter((n) => FILE_NAME_RE.test(n))
+      .map((n) => unlink(path.join(DIR, n)).catch(() => {})),
+  );
 }
 
 export async function readChatFile(name: string) {

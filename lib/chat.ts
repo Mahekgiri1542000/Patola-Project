@@ -13,7 +13,7 @@ const AGENT_QUIET_MS = 20 * 60_000; // assistant stays silent this long after a 
 export type ChatProduct = { name: string; slug: string; price: number; image?: string };
 /** A photo or PDF in a message; served at /api/chat/file/{id}.{ext} to people in the conversation. */
 export type ChatFile = { id: string; ext: "jpg" | "png" | "webp" | "pdf"; name: string; size: number };
-export type ChatMeta = { products?: ChatProduct[]; files?: ChatFile[] };
+export type ChatMeta = { products?: ChatProduct[]; files?: ChatFile[]; edited?: string }; // edited: when staff last changed the text
 export type WireMessage = { id: string; sender: "VISITOR" | "BOT" | "AGENT"; body: string; meta: ChatMeta | null; createdAt: string };
 
 export function toWire(m: { id: string; sender: string; body: string; meta: string | null; createdAt: Date }): WireMessage {

@@ -53,7 +53,7 @@ export async function GET(req: Request) {
     try {
       meta = m.meta ? JSON.parse(m.meta) : null;
     } catch {}
-    lines.push(`[${stamp(m.createdAt)}] ${label(m.sender)}:`);
+    lines.push(`[${stamp(m.createdAt)}] ${label(m.sender)}${meta?.edited ? (asStaff ? " (edited)" : ` (${t("chat.edited")})`) : ""}:`);
     if (m.body) lines.push(...m.body.split("\n").map((l) => `    ${l}`));
     for (const p of meta?.products ?? []) lines.push(`    ↳ ${p.name}: /product/${p.slug}`);
     for (const f of meta?.files ?? []) {

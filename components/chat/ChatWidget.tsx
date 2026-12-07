@@ -15,7 +15,7 @@ type Msg = {
   id: string;
   sender: "VISITOR" | "BOT" | "AGENT";
   body: string;
-  meta: { products?: { name: string; slug: string; price: number; image?: string }[]; files?: ChatFile[] } | null;
+  meta: { products?: { name: string; slug: string; price: number; image?: string }[]; files?: ChatFile[]; edited?: string } | null;
   createdAt: string;
   pending?: boolean;
   local?: string[]; // previews of files still uploading
@@ -35,7 +35,10 @@ const QUICK: [intent: string, key: DictKey][] = [
 type LiveEvent =
   | { type: "hello" }
   | { type: "messages"; threadId: string; messages: Msg[]; agent: boolean }
-  | { type: "typing"; threadId: string; from: "VISITOR" | "AGENT" };
+  | { type: "typing"; threadId: string; from: "VISITOR" | "AGENT" }
+  | { type: "edited"; threadId: string; message: Msg }
+  | { type: "deleted"; threadId: string; ids: string[] }
+  | { type: "threadDeleted"; threadId: string };
 
 const STARTED = "gp_chat_started";
 const SEEN = "gp_chat_seen";
@@ -134,6 +137,16 @@ export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
         setAgentTyping(true);
         clearTimeout(typingTimer.current);
         typingTimer.current = window.setTimeout(() => setAgentTyping(false), 4000);
+      } else if (e.type === "edited") {
+        // The team corrected a reply
+        setMessages((prev) => prev.map((m) => (m.id === e.message.id ? e.message : m)));
+      } else if (e.type === "deleted") {
+        setMessages((prev) => prev.filter((m) => !e.ids.includes(m.id)));
+      } else if (e.type === "threadDeleted") {
+        // The team removed the conversation: start fresh (the next message opens a new one)
+        setMessages([]);
+        setUnread(0);
+        last.current = null;
       } else if (e.type === "messages") {
         // Our own send gets its reply from the POST (with the short "typing" pause), not from here.
         if (sending.current && !e.messages.some((m) => m.sender === "AGENT")) return;
@@ -377,7 +390,7 @@ export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
                       ))}
                     </ul>
                   )}
-                  <span className="mt-1 block text-[10px] text-muted">{who(m.sender)} · {time(m.createdAt)}</span>
+                  <span className="mt-1 block text-[10px] text-muted">{who(m.sender)} · {time(m.createdAt)}{m.meta?.edited ? ` · ${t("chat.edited")}` : ""}</span>
                 </div>
               </div>
             ),

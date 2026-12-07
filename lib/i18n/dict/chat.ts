@@ -44,6 +44,7 @@ export const en = {
   "chat.exportFiles": "Download all files (.zip)",
   "chat.noFiles": "No files in this chat yet",
   "chat.transcript": "Chat transcript",
+  "chat.edited": "edited",
 
   "bot.err.rate": "You're sending messages too quickly. Please wait a moment.",
   "bot.err.invalid": "Invalid message",
@@ -92,6 +93,7 @@ export const hi: Tr<typeof en> = {
   "chat.exportFiles": "सभी फ़ाइलें डाउनलोड करें (.zip)",
   "chat.noFiles": "इस चैट में अभी कोई फ़ाइल नहीं है",
   "chat.transcript": "चैट का रिकॉर्ड",
+  "chat.edited": "संपादित",
 
   "bot.err.rate": "आप बहुत जल्दी-जल्दी संदेश भेज रहे हैं। कृपया थोड़ा रुकें।",
   "bot.err.invalid": "अमान्य संदेश",
@@ -140,6 +142,7 @@ export const gu: Tr<typeof en> = {
   "chat.exportFiles": "બધી ફાઇલો ડાઉનલોડ કરો (.zip)",
   "chat.noFiles": "આ ચેટમાં હજી કોઈ ફાઇલ નથી",
   "chat.transcript": "ચેટનો રેકોર્ડ",
+  "chat.edited": "સુધારેલ",
 
   "bot.err.rate": "તમે બહુ ઝડપથી સંદેશા મોકલી રહ્યા છો. કૃપા કરીને થોડી વાર રાહ જુઓ.",
   "bot.err.invalid": "અમાન્ય સંદેશ",
