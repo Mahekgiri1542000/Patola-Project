@@ -30,6 +30,9 @@ For setup, the security design and the go-live checklist, read [README.md](READM
 - Layout modelled on the sindhoipatola.in reference: header with a dropdown menu, product cards, footer and back-to-top button.
 - Generated patola artwork for products without photos ([components/PatolaArt.tsx](components/PatolaArt.tsx)).
 
+### Admin notification pop-ups (7 Dec 2026)
+- New-notification toasts showed at the top of the screen, half cut off and covering the search bar. The bell sits in the admin top bar, which uses `backdrop-blur`, and a backdrop-filter makes `position: fixed` children position against that bar instead of the window. The toasts now render into `<body>` with `createPortal` ([components/admin/NotificationBell.tsx](components/admin/NotificationBell.tsx)), so they sit at the bottom-right as intended. Type-checked. Not yet seen live: another session's payment work was half-done in the shared tree, so the app couldn't run at the time.
+
 ### Fonts (7 Dec 2026)
 - Headings: **Fraunces**, a soft "old style" variable serif, with optical sizing and `SOFT 50` set in [app/globals.css](app/globals.css). Body text: **Manrope**. Codes and order numbers stay **Geist Mono**. Hindi and Gujarati keep Noto Serif/Sans. All load through `next/font/google` in [app/layout.tsx](app/layout.tsx), so they're self-hosted with no Google request from the visitor's browser. The owner chose this pairing from four options.
 - Manrope is a little wider than the old Geist, so the main menu uses 12px / 0.12em tracking with `whitespace-nowrap`, and the logo can't shrink ([components/store/HeaderShell.tsx](components/store/HeaderShell.tsx)). Checked in the browser at 1536px: the home page and shop fit on one line.

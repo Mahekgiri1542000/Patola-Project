@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
 
 type Item = { id: string; type: string; title: string; body: string; href: string; createdAt: string; read: boolean };
@@ -72,6 +73,8 @@ export function NotificationBell({ onCounts }: { onCounts: (c: Counts) => void }
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
   const [toasts, setToasts] = useState<Item[]>([]);
+  const [mounted, setMounted] = useState(false); // toasts render into <body> (see below), which only exists in the browser
+  useEffect(() => setMounted(true), []);
   const [sound, setSound] = useState(true);
   const [desktop, setDesktop] = useState<NotificationPermission | "unsupported">("default");
   const seen = useRef<Set<string> | null>(null);
@@ -240,7 +243,9 @@ export function NotificationBell({ onCounts }: { onCounts: (c: Counts) => void }
         )}
       </div>
 
-      {/* Toasts */}
+      {/* Toasts. Rendered into <body>: the bell sits in the blurred top bar, and a backdrop-filter makes
+          "position: fixed" children stick to that bar instead of the window (they ended up half off-screen at the top). */}
+      {mounted && createPortal(
       <div className="pointer-events-none fixed bottom-5 right-5 z-[70] flex w-[min(360px,calc(100vw-2.5rem))] flex-col gap-2" aria-live="polite">
         {toasts.map((i) => (
           <div key={i.id} className="adm-toast pointer-events-auto flex items-start gap-1 rounded-2xl border border-line bg-paper p-1.5 shadow-[0_20px_50px_-15px_rgb(23_18_15/0.45)]">
@@ -250,7 +255,9 @@ export function NotificationBell({ onCounts }: { onCounts: (c: Counts) => void }
             </button>
           </div>
         ))}
-      </div>
+      </div>,
+      document.body,
+      )}
     </>
   );
 }
