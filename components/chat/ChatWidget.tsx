@@ -363,11 +363,12 @@ export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
           <div className="border-t border-line bg-paper px-5 py-5">
             <p className="font-display text-2xl leading-none">{t("chat.loginTitle")}</p>
             <p className="mt-2 text-[13px] leading-relaxed text-ink/75">{t("chat.loginBody")}</p>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <Link href={`/account/login?next=${encodeURIComponent(pathname)}`} onClick={() => setOpen(false)} className="btn btn-primary btn-sm justify-center">
+            {/* Stacked full-width: side by side, the longer label wraps in this narrow panel (worse in Hindi/Gujarati). */}
+            <div className="mt-4 grid gap-2">
+              <Link href={`/account/login?next=${encodeURIComponent(pathname)}`} onClick={() => setOpen(false)} className="btn btn-primary btn-sm w-full justify-center whitespace-nowrap py-3">
                 {t("chat.signIn")}
               </Link>
-              <Link href={`/account/register?next=${encodeURIComponent(pathname)}`} onClick={() => setOpen(false)} className="btn btn-outline btn-sm justify-center">
+              <Link href={`/account/register?next=${encodeURIComponent(pathname)}`} onClick={() => setOpen(false)} className="btn btn-outline btn-sm w-full justify-center whitespace-nowrap py-3">
                 {t("chat.createAccount")}
               </Link>
             </div>
