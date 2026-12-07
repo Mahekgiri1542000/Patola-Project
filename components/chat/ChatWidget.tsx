@@ -52,13 +52,15 @@ function Mark({ className = "" }: { className?: string }) {
   );
 }
 
-export function ChatWidget() {
+// Chat needs an account. Signed-out visitors see a sign-in / create-account card instead of the message box.
+export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
   const { t, money } = usePrefs();
   const pathname = usePathname();
   const { drawerOpen } = useCart(); // keep the launcher off the bag drawer's buttons
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [agent, setAgent] = useState(false);
+  const [authed, setAuthed] = useState(signedIn);
   const [typing, setTyping] = useState(false);
   const [error, setError] = useState("");
   const [unread, setUnread] = useState(0);
@@ -94,7 +96,8 @@ export function ChatWidget() {
     const q = last.current ? `?after=${encodeURIComponent(last.current)}` : "";
     const res = await fetch(`/api/chat${q}`, { cache: "no-store" }).catch(() => null);
     if (!res?.ok) return [] as Msg[];
-    const data: { messages: Msg[]; agent: boolean } = await res.json();
+    const data: { messages: Msg[]; agent: boolean; signedIn?: boolean } = await res.json();
+    if (typeof data.signedIn === "boolean") setAuthed(data.signedIn);
     setAgent(data.agent);
     merge(data.messages);
     return data.messages;
@@ -102,10 +105,22 @@ export function ChatWidget() {
 
   useEffect(() => setStarted(!!localStorage.getItem(STARTED)), []);
 
+  // Signing in or out re-renders the layout with the new value. Signed out, nothing from the last
+  // person's conversation stays on screen.
+  useEffect(() => setAuthed(signedIn), [signedIn]);
+  useEffect(() => {
+    if (authed) return;
+    setMessages([]);
+    setFiles([]);
+    setUnread(0);
+    setAgent(false);
+    last.current = null;
+  }, [authed]);
+
   // Live updates over WebSocket: staff replies and "typing…" arrive the moment they happen.
   const live = useChatSocket<LiveEvent>({
     ticketUrl: "/api/chat/ticket",
-    enabled: started,
+    enabled: started && authed,
     onEvent: (e) => {
       if (e.type === "typing" && e.from === "AGENT") {
         setAgentTyping(true);
@@ -135,7 +150,7 @@ export function ChatWidget() {
 
   // Closed and not connected live: check now and then for staff replies, to show a badge.
   useEffect(() => {
-    if (open || live.connected || !started) return;
+    if (open || live.connected || !started || !authed) return;
     const check = async () => {
       if (document.visibilityState !== "visible") return;
       const res = await fetch(`/api/chat?after=${encodeURIComponent(localStorage.getItem(SEEN) ?? "")}`, { cache: "no-store" }).catch(() => null);
@@ -146,7 +161,7 @@ export function ChatWidget() {
     check();
     const id = setInterval(check, 25000);
     return () => clearInterval(id);
-  }, [open, live.connected, started]);
+  }, [open, live.connected, started, authed]);
 
   // Keep the newest message in view
   useEffect(() => {
@@ -175,13 +190,13 @@ export function ChatWidget() {
     setError(why ? t(FILE_ERRORS[why]) : "");
     input.current?.focus();
   };
-  const dragging = useFileDrop(windowRef, addFiles, open);
+  const dragging = useFileDrop(windowRef, addFiles, open && authed);
 
   // Quick questions pass their own text and never carry the files waiting in the box.
   const send = async (body: string, intent?: string) => {
     body = body.trim();
     const attach = intent ? [] : files;
-    if ((!body && !attach.length) || typing) return;
+    if ((!body && !attach.length) || typing || !authed) return;
     setError("");
     setEmojiOpen(false);
     if (!intent) {
@@ -217,6 +232,7 @@ export function ChatWidget() {
       }
       const res = await fetch("/api/chat", req);
       const data = await res.json();
+      if (res.status === 401) setAuthed(false);
       if (!res.ok) throw new Error(data.error || t("chat.error"));
       localStorage.setItem(STARTED, "1");
       setStarted(true);
@@ -343,64 +359,81 @@ export function ChatWidget() {
           )}
         </div>
 
+        {!authed ? (
+          <div className="border-t border-line bg-paper px-5 py-5">
+            <p className="font-display text-2xl leading-none">{t("chat.loginTitle")}</p>
+            <p className="mt-2 text-[13px] leading-relaxed text-ink/75">{t("chat.loginBody")}</p>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <Link href={`/account/login?next=${encodeURIComponent(pathname)}`} onClick={() => setOpen(false)} className="btn btn-primary btn-sm justify-center">
+                {t("chat.signIn")}
+              </Link>
+              <Link href={`/account/register?next=${encodeURIComponent(pathname)}`} onClick={() => setOpen(false)} className="btn btn-outline btn-sm justify-center">
+                {t("chat.createAccount")}
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <>
         {/* Quick questions */}
-        <div className="flex gap-2 overflow-x-auto border-t border-line px-4 py-3 [scrollbar-width:none]" data-lenis-prevent>
-          {QUICK.map(([intent, key]) => (
-            <button
-              key={intent}
-              type="button"
-              disabled={typing}
-              onClick={() => send(t(key), intent)}
-              className="shrink-0 rounded-full border border-maroon/30 px-3.5 py-1.5 text-[12px] whitespace-nowrap text-maroon transition-colors hover:bg-maroon hover:text-ivory disabled:opacity-50"
-            >
-              {t(key)}
+          <div className="flex gap-2 overflow-x-auto border-t border-line px-4 py-3 [scrollbar-width:none]" data-lenis-prevent>
+            {QUICK.map(([intent, key]) => (
+              <button
+                key={intent}
+                type="button"
+                disabled={typing}
+                onClick={() => send(t(key), intent)}
+                className="shrink-0 rounded-full border border-maroon/30 px-3.5 py-1.5 text-[12px] whitespace-nowrap text-maroon transition-colors hover:bg-maroon hover:text-ivory disabled:opacity-50"
+              >
+                {t(key)}
+              </button>
+            ))}
+          </div>
+  
+          <div className="border-t border-line bg-paper">
+          <PendingFiles files={files} onRemove={(i) => setFiles((f) => f.filter((_, j) => j !== i))} removeLabel={(name) => t("chat.removeFile", { name })} />
+          <form
+            className="flex items-end gap-1 px-3 py-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              send(text);
+            }}
+          >
+            <AttachButton label={t("chat.attach")} onFiles={addFiles} disabled={typing || files.length >= 3} />
+            <EmojiButton label={t("chat.emoji")} open={emojiOpen} setOpen={setEmojiOpen} onPick={(e) => setText((v) => insertAtCursor(input.current, v, e, 1000))} />
+            <label htmlFor="chat-input" className="sr-only">{t("chat.ph")}</label>
+            <textarea
+              ref={input}
+              id="chat-input"
+              rows={1}
+              maxLength={1000}
+              value={text}
+              placeholder={t("chat.ph")}
+              onChange={(e) => {
+                setText(e.target.value);
+                signalTyping();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  send(text);
+                }
+              }}
+              onPaste={(e) => {
+                const pasted = pastedFiles(e);
+                if (pasted.length) {
+                  e.preventDefault();
+                  addFiles(pasted);
+                }
+              }}
+              className="ml-1 max-h-28 min-h-11 min-w-0 flex-1 resize-none border border-line bg-ivory px-3.5 py-2.5 text-[14px] outline-none transition-colors focus:border-maroon"
+            />
+            <button type="submit" disabled={(!text.trim() && !files.length) || typing} aria-label={t("chat.send")} className="grid h-11 w-11 shrink-0 place-items-center bg-maroon text-ivory transition-colors hover:bg-ink disabled:opacity-40">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden><path d="M4 12 20 4l-6 16-2.5-6.5L4 12Z" /></svg>
             </button>
-          ))}
-        </div>
-
-        <div className="border-t border-line bg-paper">
-        <PendingFiles files={files} onRemove={(i) => setFiles((f) => f.filter((_, j) => j !== i))} removeLabel={(name) => t("chat.removeFile", { name })} />
-        <form
-          className="flex items-end gap-1 px-3 py-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            send(text);
-          }}
-        >
-          <AttachButton label={t("chat.attach")} onFiles={addFiles} disabled={typing || files.length >= 3} />
-          <EmojiButton label={t("chat.emoji")} open={emojiOpen} setOpen={setEmojiOpen} onPick={(e) => setText((v) => insertAtCursor(input.current, v, e, 1000))} />
-          <label htmlFor="chat-input" className="sr-only">{t("chat.ph")}</label>
-          <textarea
-            ref={input}
-            id="chat-input"
-            rows={1}
-            maxLength={1000}
-            value={text}
-            placeholder={t("chat.ph")}
-            onChange={(e) => {
-              setText(e.target.value);
-              signalTyping();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                send(text);
-              }
-            }}
-            onPaste={(e) => {
-              const pasted = pastedFiles(e);
-              if (pasted.length) {
-                e.preventDefault();
-                addFiles(pasted);
-              }
-            }}
-            className="ml-1 max-h-28 min-h-11 min-w-0 flex-1 resize-none border border-line bg-ivory px-3.5 py-2.5 text-[14px] outline-none transition-colors focus:border-maroon"
-          />
-          <button type="submit" disabled={(!text.trim() && !files.length) || typing} aria-label={t("chat.send")} className="grid h-11 w-11 shrink-0 place-items-center bg-maroon text-ivory transition-colors hover:bg-ink disabled:opacity-40">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden><path d="M4 12 20 4l-6 16-2.5-6.5L4 12Z" /></svg>
-          </button>
-        </form>
-        </div>
+          </form>
+          </div>
+          </>
+        )}
         {error ? (
           <p className="bg-paper px-4 pb-3 text-[11.5px] text-maroon" role="alert">{error}</p>
         ) : (

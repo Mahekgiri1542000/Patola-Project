@@ -150,6 +150,21 @@ A modern back-office layout. It is scoped to the `.admin` class, so the storefro
     - A photo with no text, emoji in text, and a visitor calling the admin reply API (401) all behave correctly.
     - The test chats and files were deleted afterwards.
     - Not tested: sending from the admin console in a browser, which needs the owner's 2FA phone. It uses the same code as the customer side.
+- **Chat needs an account (added 7 Dec 2026).** Signed-out visitors can open the chat and see the welcome, but not the quick options or the message box. In their place is a "Sign in to chat" card with **Sign in** and **Create an account** buttons, which bring the customer back to the same page afterwards. The text is in English, Hindi and Gujarati.
+  - Enforced on the server, not just hidden:
+    - `POST /api/chat` returns 401 "Please sign in or create an account to chat with us." for text, quick options and files alike, and nothing is saved.
+    - `GET /api/chat` returns no messages and `signedIn: false`.
+    - The WebSocket ticket isn't issued.
+  - Conversations now belong to the account (`findUserThread` in [lib/chat.ts](lib/chat.ts)). A customer sees their chat on any device they sign in on. If someone else signs in on the same browser, they don't see the previous person's chat or files. A chat started before signing in is attached to the account.
+  - Attachments open only for the account whose conversation holds them, or for admins.
+  - The store layout passes `signedIn` to the widget, and the API reports it too, so the card appears if a session ends.
+  - Older guest chats stay in Admin → Chat, read-only for those guests.
+  - Tested with two throwaway customer accounts, deleted afterwards:
+    - Signed out: all four routes refused, and no files were saved.
+    - Signed in: history appears on a second device, and the ticket is issued.
+    - Customer B on A's browser sees 0 of A's messages and gets 404 for A's photo, while A gets 200.
+    - B's messages go into their own conversation.
+    - The home page shows the sign-in card when signed out and the message box when signed in.
 
 ### Security
 Firewall, rate limits, CSRF check, CSP nonce, account lockout, 2FA, an audit log and magic-byte checks on image uploads. Details are in the README.

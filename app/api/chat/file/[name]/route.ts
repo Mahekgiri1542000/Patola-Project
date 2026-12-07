@@ -1,13 +1,13 @@
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { findThread, type ChatMeta } from "@/lib/chat";
+import type { ChatMeta } from "@/lib/chat";
 import { CHAT_FILE_TYPES, FILE_NAME_RE, readChatFile, type ChatFileExt } from "@/lib/chat-files";
 
 export const dynamic = "force-dynamic";
 
 const notFound = () => new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 
-// GET /api/chat/file/{id}.{ext}: a chat attachment, only for the visitor whose conversation it's in, or an admin.
+// GET /api/chat/file/{id}.{ext}: a chat attachment, only for the signed-in customer whose conversation it's in, or an admin.
 export async function GET(_: Request, { params }: { params: Promise<{ name: string }> }) {
   const { name } = await params;
   const m = FILE_NAME_RE.exec(name);
@@ -16,12 +16,11 @@ export async function GET(_: Request, { params }: { params: Promise<{ name: stri
 
   const user = await getCurrentUser();
   const isAdmin = !!user && user.role === "ADMIN" && user.mfa;
-  const thread = isAdmin ? null : await findThread();
-  if (!isAdmin && !thread) return notFound();
+  if (!user) return notFound();
 
-  // The message that carries the file: in the visitor's own conversation (any conversation for admins).
+  // The message that carries the file: in one of the customer's own conversations (any conversation for admins).
   const msg = await prisma.chatMessage.findFirst({
-    where: { meta: { contains: id }, ...(thread && { threadId: thread.id }) },
+    where: { meta: { contains: id }, ...(!isAdmin && { thread: { userId: user.id } }) },
     select: { meta: true },
   });
   let file: NonNullable<ChatMeta["files"]>[number] | undefined;

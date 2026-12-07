@@ -47,7 +47,19 @@ export async function createThread(userId: string | null, page: string | null) {
   return thread;
 }
 
-export const agentIsActive = (t: { agentActiveAt: Date | null }) =>
+/**
+ * The signed-in customer's conversation. Chat needs an account, so a conversation belongs to a person:
+ * this browser's thread if it's theirs (a thread started before signing in is claimed), otherwise their
+ * latest one, so it follows them to other devices. Another person's thread in this browser is never shown.
+ */
+export async function findUserThread(userId: string) {
+  const own = await findThread();
+  if (own?.userId === userId) return own;
+  if (own && !own.userId) return prisma.chatThread.update({ where: { id: own.id }, data: { userId } });
+  return prisma.chatThread.findFirst({ where: { userId }, orderBy: { lastMessageAt: "desc" } });
+}
+
+export const agentIsActive =(t: { agentActiveAt: Date | null }) =>
   !!t.agentActiveAt && Date.now() - t.agentActiveAt.getTime() < AGENT_QUIET_MS;
 
 /* ───────────────────────── Assistant ───────────────────────── */

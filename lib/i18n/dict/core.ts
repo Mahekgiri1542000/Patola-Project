@@ -167,6 +167,11 @@ export const en = {
   "chat.fileMax": "You can send up to 3 files at a time.",
   "chat.drop": "Drop photos or a PDF to send",
   "chat.download": "Download",
+  "chat.loginRequired": "Please sign in or create an account to chat with us.",
+  "chat.loginTitle": "Sign in to chat",
+  "chat.loginBody": "Chat is for customers with an account, so we can look up your orders and keep your conversation private. It takes a minute to create one.",
+  "chat.signIn": "Sign in",
+  "chat.createAccount": "Create an account",
 };
 
 export const hi: Tr<typeof en> = {
@@ -335,6 +340,11 @@ export const hi: Tr<typeof en> = {
   "chat.fileMax": "एक बार में 3 फ़ाइलें तक भेज सकते हैं।",
   "chat.drop": "भेजने के लिए फ़ोटो या PDF यहाँ छोड़ें",
   "chat.download": "डाउनलोड करें",
+  "chat.loginRequired": "हमसे चैट करने के लिए कृपया साइन इन करें या खाता बनाएँ।",
+  "chat.loginTitle": "चैट के लिए साइन इन करें",
+  "chat.loginBody": "चैट खाते वाले ग्राहकों के लिए है, ताकि हम आपके ऑर्डर देख सकें और आपकी बातचीत निजी रहे। खाता बनाने में एक मिनट लगता है।",
+  "chat.signIn": "साइन इन करें",
+  "chat.createAccount": "खाता बनाएँ",
 };
 
 export const gu: Tr<typeof en> = {
@@ -503,4 +513,9 @@ export const gu: Tr<typeof en> = {
   "chat.fileMax": "એક સાથે 3 ફાઇલ સુધી મોકલી શકો છો.",
   "chat.drop": "મોકલવા માટે ફોટો અથવા PDF અહીં મૂકો",
   "chat.download": "ડાઉનલોડ કરો",
+  "chat.loginRequired": "અમારી સાથે ચેટ કરવા માટે કૃપા કરીને સાઇન ઇન કરો અથવા એકાઉન્ટ બનાવો.",
+  "chat.loginTitle": "ચેટ માટે સાઇન ઇન કરો",
+  "chat.loginBody": "ચેટ એકાઉન્ટ ધરાવતા ગ્રાહકો માટે છે, જેથી અમે તમારા ઓર્ડર જોઈ શકીએ અને તમારી વાતચીત ખાનગી રહે. એકાઉન્ટ બનાવવામાં એક મિનિટ લાગે છે.",
+  "chat.signIn": "સાઇન ઇન કરો",
+  "chat.createAccount": "એકાઉન્ટ બનાવો",
 };

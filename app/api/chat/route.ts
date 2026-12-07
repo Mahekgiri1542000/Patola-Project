@@ -7,15 +7,19 @@ import { getT } from "@/lib/prefs";
 import { after } from "next/server";
 import { notifyChat } from "@/lib/notify";
 import { publish } from "@/lib/chat-bus";
-import { agentIsActive, assistantReply, createThread, findThread, INTENTS, toWire, type ChatFile, type ChatMeta } from "@/lib/chat";
+import { agentIsActive, assistantReply, createThread, findUserThread, INTENTS, toWire, type ChatFile, type ChatMeta } from "@/lib/chat";
 import { checkFiles, filesSummary, saveChatFiles } from "@/lib/chat-files";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/chat?after=ISO → the visitor's messages (newer than `after`)
+// Chat needs an account: visitors who aren't signed in are asked to sign in or create one.
+
+// GET /api/chat?after=ISO → the signed-in customer's messages (newer than `after`)
 export async function GET(req: Request) {
-  const thread = await findThread();
-  if (!thread) return NextResponse.json({ messages: [], agent: false });
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ messages: [], agent: false, signedIn: false }, { headers: { "Cache-Control": "no-store" } });
+  const thread = await findUserThread(user.id);
+  if (!thread) return NextResponse.json({ messages: [], agent: false, signedIn: true }, { headers: { "Cache-Control": "no-store" } });
   const after = new URL(req.url).searchParams.get("after");
   const since = after && !Number.isNaN(Date.parse(after)) ? new Date(after) : undefined;
   const messages = await prisma.chatMessage.findMany({
@@ -23,7 +27,7 @@ export async function GET(req: Request) {
     orderBy: { createdAt: "asc" },
     take: 200,
   });
-  return NextResponse.json({ messages: messages.map(toWire), agent: agentIsActive(thread) }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ messages: messages.map(toWire), agent: agentIsActive(thread), signedIn: true }, { headers: { "Cache-Control": "no-store" } });
 }
 
 const Body = z.object({
@@ -41,6 +45,8 @@ export async function POST(req: Request) {
   if (!rateLimit(`chat:${ip}`, 20, 60_000).ok) {
     return NextResponse.json({ error: t("bot.err.rate") }, { status: 429 });
   }
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: t("chat.loginRequired"), signedIn: false }, { status: 401 });
 
   let input: unknown = null;
   let uploads: File[] = [];
@@ -67,11 +73,9 @@ export async function POST(req: Request) {
     files = saved;
   }
 
-  const user = await getCurrentUser();
-  let thread = await findThread();
+  let thread = await findUserThread(user.id);
   const isNew = !thread;
-  if (!thread) thread = await createThread(user?.id ?? null, page?.startsWith("/") ? page : null);
-  else if (user && !thread.userId) thread = await prisma.chatThread.update({ where: { id: thread.id }, data: { userId: user.id } });
+  if (!thread) thread = await createThread(user.id, page?.startsWith("/") ? page : null);
 
   const created = [
     await prisma.chatMessage.create({
@@ -82,7 +86,7 @@ export async function POST(req: Request) {
   let status = thread.status === "CLOSED" ? "OPEN" : thread.status;
   if (!agentIsActive(thread)) {
     // A photo or document needs a person to look at it.
-    const reply = files.length ? { body: t("bot.gotFile"), handoff: true, meta: undefined } : await assistantReply(body, intent ?? null, user?.id ?? null, t);
+    const reply = files.length ? { body: t("bot.gotFile"), handoff: true, meta: undefined } : await assistantReply(body, intent ?? null, user.id, t);
     created.push(
       await prisma.chatMessage.create({
         data: { threadId: thread.id, sender: "BOT", body: reply.body, meta: reply.meta ? JSON.stringify(reply.meta) : null },

@@ -8,10 +8,11 @@ import { PrefsProvider } from "@/components/prefs/PrefsProvider";
 import { LocaleSwitcher } from "@/components/prefs/LocaleSwitcher";
 import { ChatWidget } from "@/components/chat/ChatWidget";
 import { getDict, getLanguages, getPrefs } from "@/lib/prefs";
+import { getCurrentUser } from "@/lib/auth";
 
 export default async function StoreLayout({ children }: { children: React.ReactNode }) {
   const prefs = await getPrefs();
-  const [dict, languages] = await Promise.all([getDict(prefs.lang), getLanguages()]);
+  const [dict, languages, user] = await Promise.all([getDict(prefs.lang), getLanguages(), getCurrentUser()]);
   return (
     <PrefsProvider initial={prefs} dict={dict} languages={languages}>
       <CartProvider>
@@ -22,7 +23,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
         <Footer />
         <CartDrawer />
         <LocaleSwitcher />
-        <ChatWidget />
+        <ChatWidget signedIn={!!user} />
       </CartProvider>
     </PrefsProvider>
   );
