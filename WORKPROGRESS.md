@@ -127,6 +127,7 @@ A modern back-office layout. It is scoped to the `.admin` class, so the storefro
 - Customer chat widget ([components/chat/ChatWidget.tsx](components/chat/ChatWidget.tsx)), using the API at `POST /api/chat` with `{ body, intent?, page? }`.
 - Automatic replies for order lookup, returns and shipping, in the customer's language ([lib/chat.ts](lib/chat.ts)).
 - Admins answer from `/admin/chat`.
+- **Unread badge on the chat button (7 Dec 2026):** a red count with a pulse sits on top of the chat icon when the team has replied and the window is closed. It's counted on page load, on a new device, and live over the WebSocket. Opening the window clears it.
 - **Sign-in box in the chat (7 Dec 2026):** the "Sign in" and "Create an account" buttons are stacked full-width. Side by side, "Create an account" wrapped onto two lines in the narrow panel, and Hindi and Gujarati labels are longer still.
 - **Real-time over WebSocket (added 7 Dec 2026).** [server.mjs](server.mjs) runs Next.js and a WebSocket at `/ws/chat` on one port.
   - Sending still goes through the APIs above, so validation, rate limits, the assistant and notifications are unchanged. After saving, they call `publish()` in [lib/chat-bus.ts](lib/chat-bus.ts), and the server pushes the message to the customer's window and every admin console at once.

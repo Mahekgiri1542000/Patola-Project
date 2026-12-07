@@ -73,7 +73,6 @@ export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const last = useRef<string | null>(null);
-  const [started, setStarted] = useState(false); // has this browser chatted before (so there's a conversation to follow)
   const [agentTyping, setAgentTyping] = useState(false);
   const openRef = useRef(open);
   openRef.current = open;
@@ -103,8 +102,6 @@ export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
     return data.messages;
   }, [merge]);
 
-  useEffect(() => setStarted(!!localStorage.getItem(STARTED)), []);
-
   // Signing in or out re-renders the layout with the new value. Signed out, nothing from the last
   // person's conversation stays on screen.
   useEffect(() => setAuthed(signedIn), [signedIn]);
@@ -120,7 +117,7 @@ export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
   // Live updates over WebSocket: staff replies and "typing…" arrive the moment they happen.
   const live = useChatSocket<LiveEvent>({
     ticketUrl: "/api/chat/ticket",
-    enabled: started && authed,
+    enabled: authed, // the ticket is empty until this customer has a conversation; sending restarts it
     onEvent: (e) => {
       if (e.type === "typing" && e.from === "AGENT") {
         setAgentTyping(true);
@@ -148,9 +145,10 @@ export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
     return () => clearInterval(id);
   }, [open, poll, live.connected]);
 
-  // Closed and not connected live: check now and then for staff replies, to show a badge.
+  // Closed: count staff replies since the window was last open (also on page load and on a new device),
+  // for the badge on the launcher. Live replies then add to it; without a live connection, re-check every 25s.
   useEffect(() => {
-    if (open || live.connected || !started || !authed) return;
+    if (open || !authed) return;
     const check = async () => {
       if (document.visibilityState !== "visible") return;
       const res = await fetch(`/api/chat?after=${encodeURIComponent(localStorage.getItem(SEEN) ?? "")}`, { cache: "no-store" }).catch(() => null);
@@ -159,9 +157,10 @@ export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
       setUnread(data.messages.filter((m) => m.sender === "AGENT").length);
     };
     check();
+    if (live.connected) return;
     const id = setInterval(check, 25000);
     return () => clearInterval(id);
-  }, [open, live.connected, started, authed]);
+  }, [open, live.connected, authed]);
 
   // Keep the newest message in view
   useEffect(() => {
@@ -235,7 +234,6 @@ export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
       if (res.status === 401) setAuthed(false);
       if (!res.ok) throw new Error(data.error || t("chat.error"));
       localStorage.setItem(STARTED, "1");
-      setStarted(true);
       live.restart(); // the first message creates the conversation: connect now
       // A short pause reads as the assistant "typing", rather than an instant wall of text.
       await new Promise((r) => setTimeout(r, Math.max(0, 650 - (Date.now() - t0))));
@@ -447,7 +445,7 @@ export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        aria-label={open ? t("chat.close") : t("chat.open")}
+        aria-label={open ? t("chat.close") : unread > 0 ? `${t("chat.open")} (${unread})` : t("chat.open")}
         className={`fixed bottom-5 right-5 z-[71] flex h-12 items-center gap-2.5 rounded-full bg-maroon pl-4 pr-5 text-ivory shadow-[0_14px_34px_-12px_rgb(76_13_19/0.7)] transition-[transform,background-color] duration-300 hover:-translate-y-0.5 hover:bg-ink ${open ? "max-sm:hidden" : ""} ${drawerOpen && !open ? "pointer-events-none translate-y-24 opacity-0" : ""}`}
       >
         <span className="relative grid h-5 w-5 place-items-center">
@@ -458,11 +456,17 @@ export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden className={`absolute transition-all duration-300 ${open ? "" : "-rotate-90 opacity-0"}`}>
             <path d="M6 6l12 12M18 6 6 18" />
           </svg>
+          {/* New replies from the team, on top of the chat icon */}
+          {unread > 0 && !open && (
+            <span className="absolute -left-2.5 -top-3 grid h-5 min-w-5 place-items-center" aria-hidden>
+              <span className="absolute inset-0 animate-ping rounded-full bg-[#e0362c] opacity-60" />
+              <span className="relative grid h-5 min-w-5 place-items-center rounded-full bg-[#e0362c] px-1 text-[11px] font-bold leading-none text-white ring-2 ring-ivory">
+                {unread > 9 ? "9+" : unread}
+              </span>
+            </span>
+          )}
         </span>
         <span className="text-[13px] font-medium tracking-[0.02em]">{t("chat.open")}</span>
-        {unread > 0 && !open && (
-          <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-marigold px-1 text-[11px] font-semibold text-ink">{unread}</span>
-        )}
       </button>
     </div>
   );
