@@ -53,13 +53,16 @@ export async function middleware(req: NextRequest) {
   // 5. Content-Security-Policy with a per-request nonce
   const nonce = btoa(crypto.randomUUID());
   const dev = process.env.NODE_ENV !== "production";
+  // Live chat's WebSocket on this same host (older browsers don't count ws/wss as 'self').
+  const host = (req.headers.get("x-forwarded-host") || req.headers.get("host") || "").replace(/[^a-zA-Z0-9.:\-\[\]]/g, "");
+  const liveChat = host ? ` wss://${host} ws://${host}` : "";
   const csp = [
     `default-src 'self'`,
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
     `style-src 'self' 'unsafe-inline'`,
     `img-src 'self' data: blob: https:`,
     `font-src 'self'`,
-    `connect-src 'self'${dev ? " ws: wss:" : ""}`,
+    `connect-src 'self'${liveChat}${dev ? " ws: wss:" : ""}`,
     `frame-ancestors 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,

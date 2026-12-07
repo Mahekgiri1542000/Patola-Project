@@ -6,6 +6,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { getT } from "@/lib/prefs";
 import { after } from "next/server";
 import { notifyChat } from "@/lib/notify";
+import { publish } from "@/lib/chat-bus";
 import { agentIsActive, assistantReply, createThread, findThread, INTENTS, toWire } from "@/lib/chat";
 
 export const dynamic = "force-dynamic";
@@ -66,10 +67,15 @@ export async function POST(req: Request) {
     data: { status, lastMessageAt: new Date(), unreadAdmin: { increment: 1 } },
   });
 
+  // Live: to every open admin console, and to the visitor's other open tabs.
+  const agent = agentIsActive(thread);
+  publish({ type: "messages", threadId: thread.id, messages: created.map(toWire), agent });
+  publish({ type: "thread", threadId: thread.id, audience: "admin" });
+
   // Admin bell (and email/SMS when the visitor asks for a person).
   const threadId = thread.id;
   const kind = status === "WAITING" && thread.status !== "WAITING" ? "handoff" : isNew ? "new" : "message";
   after(() => notifyChat(threadId, kind, body));
 
-  return NextResponse.json({ messages: created.map(toWire), agent: agentIsActive(thread) });
+  return NextResponse.json({ messages: created.map(toWire), agent });
 }

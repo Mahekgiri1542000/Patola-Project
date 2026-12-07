@@ -8,7 +8,7 @@ Next.js 15 (App Router) + React 19 + Prisma + Tailwind CSS 4.
 npm install
 cp .env.example .env      # then set AUTH_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD
 npm run setup             # creates the database and seeds categories, products, demo orders
-npm run dev               # http://localhost:3000
+npm run dev               # http://localhost:3000 (Next.js + live-chat WebSocket, see server.mjs)
 ```
 
 Sign in at `/account/login` with `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Admins **must** turn on

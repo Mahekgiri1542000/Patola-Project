@@ -8,6 +8,7 @@ import { getLenis } from "@/components/motion/MotionRoot";
 import { usePrefs } from "@/components/prefs/PrefsProvider";
 import { useCart } from "@/components/cart/CartProvider";
 import type { DictKey } from "@/lib/i18n";
+import { useChatSocket } from "./useChatSocket";
 
 type Msg = {
   id: string;
@@ -26,6 +27,11 @@ const QUICK: [intent: string, key: DictKey][] = [
   ["care", "chat.q.care"],
   ["human", "chat.q.human"],
 ];
+
+type LiveEvent =
+  | { type: "hello" }
+  | { type: "messages"; threadId: string; messages: Msg[]; agent: boolean }
+  | { type: "typing"; threadId: string; from: "VISITOR" | "AGENT" };
 
 const STARTED = "gp_chat_started";
 const SEEN = "gp_chat_seen";
@@ -56,6 +62,13 @@ export function ChatWidget() {
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const last = useRef<string | null>(null);
+  const [started, setStarted] = useState(false); // has this browser chatted before (so there's a conversation to follow)
+  const [agentTyping, setAgentTyping] = useState(false);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const sending = useRef(false);
+  const typingTimer = useRef(0);
+  const lastTypingSent = useRef(0);
 
   const merge = useCallback((incoming: Msg[]) => {
     if (!incoming.length) return;
@@ -78,19 +91,42 @@ export function ChatWidget() {
     return data.messages;
   }, [merge]);
 
-  // Open: load history, then poll every 4s while the tab is visible.
+  useEffect(() => setStarted(!!localStorage.getItem(STARTED)), []);
+
+  // Live updates over WebSocket: staff replies and "typing…" arrive the moment they happen.
+  const live = useChatSocket<LiveEvent>({
+    ticketUrl: "/api/chat/ticket",
+    enabled: started,
+    onEvent: (e) => {
+      if (e.type === "typing" && e.from === "AGENT") {
+        setAgentTyping(true);
+        clearTimeout(typingTimer.current);
+        typingTimer.current = window.setTimeout(() => setAgentTyping(false), 4000);
+      } else if (e.type === "messages") {
+        // Our own send gets its reply from the POST (with the short "typing" pause), not from here.
+        if (sending.current && !e.messages.some((m) => m.sender === "AGENT")) return;
+        if (e.messages.some((m) => m.sender === "AGENT")) setAgentTyping(false);
+        setAgent(e.agent);
+        merge(e.messages);
+        if (!openRef.current) setUnread((u) => u + e.messages.filter((m) => m.sender === "AGENT").length);
+      }
+    },
+  });
+
+  // Open: load history. Poll every 4s only while the live connection is down.
   useEffect(() => {
     if (!open) return;
     localStorage.setItem(SEEN, new Date().toISOString());
     setUnread(0);
     poll();
+    if (live.connected) return;
     const id = setInterval(() => document.visibilityState === "visible" && poll(), 4000);
     return () => clearInterval(id);
-  }, [open, poll]);
+  }, [open, poll, live.connected]);
 
-  // Closed: check now and then for staff replies, to show a badge.
+  // Closed and not connected live: check now and then for staff replies, to show a badge.
   useEffect(() => {
-    if (open || !localStorage.getItem(STARTED)) return;
+    if (open || live.connected || !started) return;
     const check = async () => {
       if (document.visibilityState !== "visible") return;
       const res = await fetch(`/api/chat?after=${encodeURIComponent(localStorage.getItem(SEEN) ?? "")}`, { cache: "no-store" }).catch(() => null);
@@ -101,12 +137,12 @@ export function ChatWidget() {
     check();
     const id = setInterval(check, 25000);
     return () => clearInterval(id);
-  }, [open]);
+  }, [open, live.connected, started]);
 
   // Keep the newest message in view
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
-  }, [messages, typing, open]);
+  }, [messages, typing, agentTyping, open]);
 
   // Focus, Escape, and pause smooth-scrolling behind the full-screen phone view
   useEffect(() => {
@@ -130,7 +166,8 @@ export function ChatWidget() {
     const temp: Msg = { id: `tmp-${Date.now()}`, sender: "VISITOR", body, meta: null, createdAt: new Date().toISOString(), pending: true };
     setMessages((m) => [...m, temp]);
     setTyping(true);
-    const started = Date.now();
+    sending.current = true;
+    const t0 = Date.now();
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -140,8 +177,10 @@ export function ChatWidget() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || t("chat.error"));
       localStorage.setItem(STARTED, "1");
+      setStarted(true);
+      live.restart(); // the first message creates the conversation: connect now
       // A short pause reads as the assistant "typing", rather than an instant wall of text.
-      await new Promise((r) => setTimeout(r, Math.max(0, 650 - (Date.now() - started))));
+      await new Promise((r) => setTimeout(r, Math.max(0, 650 - (Date.now() - t0))));
       setAgent(data.agent);
       merge(data.messages);
     } catch (e) {
@@ -150,7 +189,15 @@ export function ChatWidget() {
       setError(e instanceof Error ? e.message : t("chat.error"));
     } finally {
       setTyping(false);
+      sending.current = false;
     }
+  };
+
+  // Tell staff the visitor is typing (at most every 2s).
+  const signalTyping = () => {
+    if (!live.connected || Date.now() - lastTypingSent.current < 2000) return;
+    lastTypingSent.current = Date.now();
+    live.send({ type: "typing" });
   };
 
   const who = (s: Msg["sender"]) => (s === "AGENT" ? t("chat.team") : s === "BOT" ? t("chat.bot") : t("chat.you"));
@@ -225,9 +272,13 @@ export function ChatWidget() {
             ),
           )}
 
-          {typing && (
+          {(typing || agentTyping) && (
             <div className="flex gap-2.5" aria-label={t("chat.typing")}>
-              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-maroon text-ivory"><Mark className="h-3.5 w-3.5" /></span>
+              {agentTyping && !typing ? (
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-teal text-[11px] text-ivory">GP</span>
+              ) : (
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-maroon text-ivory"><Mark className="h-3.5 w-3.5" /></span>
+              )}
               <span className="flex items-center gap-1 rounded-[14px] rounded-bl-[4px] border border-line bg-paper px-4 py-3">
                 {[0, 1, 2].map((i) => (
                   <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-maroon/60" style={{ animationDelay: `${i * 120}ms` }} />
@@ -267,7 +318,10 @@ export function ChatWidget() {
             maxLength={1000}
             value={text}
             placeholder={t("chat.ph")}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              signalTyping();
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();

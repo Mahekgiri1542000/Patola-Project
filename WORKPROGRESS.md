@@ -11,8 +11,8 @@ For setup, the security design and the go-live checklist, read [README.md](READM
 | | |
 |---|---|
 | Stack | Next.js 15 (App Router), React 19, Prisma + SQLite (`prisma/dev.db`), Tailwind CSS 4, GSAP, Lenis, Three.js, zod |
-| Run (dev) | `npm run dev` then open http://localhost:3000 |
-| Run (production) | `npm run build`, then `npx next start -p 3000` |
+| Run (dev) | `npm run dev` (runs `node server.mjs --dev`), then open http://localhost:3000 |
+| Run (production) | `npm run build`, then `npm start` (runs `node server.mjs`, which is Next.js plus the live-chat WebSocket on the same port) |
 | First-time setup | `npm install`, copy `.env.example` to `.env` and fill it in, then `npm run setup` |
 | Admin | Sign in at `/account/login` with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env`. **Admins must set up 2FA** (authenticator app) before `/admin` opens |
 | Version control | Git, branch `main`, pushed to https://github.com/Mahekgiri1542000/Patola-Project. `.env`, the database (`*.db`) and `uploads/` are not committed |
@@ -127,6 +127,14 @@ A modern back-office layout. It is scoped to the `.admin` class, so the storefro
 - Customer chat widget ([components/chat/ChatWidget.tsx](components/chat/ChatWidget.tsx)), using the API at `POST /api/chat` with `{ body, intent?, page? }`.
 - Automatic replies for order lookup, returns and shipping, in the customer's language ([lib/chat.ts](lib/chat.ts)).
 - Admins answer from `/admin/chat`.
+- **Real-time over WebSocket (added 7 Dec 2026).** [server.mjs](server.mjs) runs Next.js and a WebSocket at `/ws/chat` on one port.
+  - Sending still goes through the APIs above, so validation, rate limits, the assistant and notifications are unchanged. After saving, they call `publish()` in [lib/chat-bus.ts](lib/chat-bus.ts), and the server pushes the message to the customer's window and every admin console at once.
+  - Typing indicators work both ways: the customer sees "GP •••" while staff type, and the admin sees "typing…" in the list and the conversation.
+  - Access uses short signed tickets: `GET /api/chat/ticket` gives the visitor's own conversation (30 minutes) and `GET /api/admin/chat/ticket` gives every conversation to admins with 2FA (10 minutes). The server closes a socket when its ticket runs out, and the page reconnects with a fresh one.
+  - The shared hook is [components/chat/useChatSocket.ts](components/chat/useChatSocket.ts). It reconnects with backoff, and falls back to the old polling while it's disconnected. The admin console shows "Live" or "Reconnecting…".
+  - Run with `npm start`, not `npx next start`. Plain `next start` still works, but chat goes back to polling every few seconds.
+  - **Hosting:** needs a host that runs a Node process and allows WebSockets (a VPS, Railway, Render, Fly.io, or Nginx in front with `proxy_set_header Upgrade`). Vercel can't run it.
+  - Tested: the customer's message and the assistant's reply arrive on the admin socket instantly, and typing works both ways (seen in the browser). Customers never receive admin-only events, a forged ticket is refused, a logged-out request can't get an admin ticket, and an expired ticket closes with code 4001. Not tested: the admin console in a browser, because that needs the owner's 2FA phone. The test chats ("websocket test", "Do you ship to Pune?") are in the database and can be deleted from Admin → Chat.
 
 ### Security
 Firewall, rate limits, CSRF check, CSP nonce, account lockout, 2FA, an audit log and magic-byte checks on image uploads. Details are in the README.
@@ -191,11 +199,11 @@ Never commit `.env`, the database or uploaded images. `.gitignore` already exclu
 
 ## 7. Tips for the next developer
 
-- **Restarting the production server on Windows:** stopping `npx next start` can leave the node process running, which causes `EADDRINUSE` on port 3000. Kill it in PowerShell:
+- **Restarting the production server on Windows:** stopping the server (`npm start` / `npx next start`) can leave the node process running, which causes `EADDRINUSE` on port 3000. Kill it in PowerShell:
   ```powershell
-  Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*next*start -p 3000*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+  Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*server.mjs*" -or $_.CommandLine -like "*next*start*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
   ```
-  Then run `npm run build` and `npx next start -p 3000`.
+  Then run `npm run build` and `npm start`.
 - **New text in the interface:** add the key in English, Hindi and Gujarati in the right file under [lib/i18n/dict/](lib/i18n/dict/). Read it with `const t = await getT()` on the server, or the prefs context in client components.
 - **New product fields shown to customers:** pass the records through `localizeProducts` (or `localizeCategories` / `localizeCoupons`) from [lib/prefs.ts](lib/prefs.ts). The fields that can be translated are listed in `CONTENT_FIELDS` in [lib/i18n/server.ts](lib/i18n/server.ts).
 - **Server-side prices:** prices and stock always come from the database, never from the browser.

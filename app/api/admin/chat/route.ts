@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { toWire } from "@/lib/chat";
+import { publish } from "@/lib/chat-bus";
 
 export const dynamic = "force-dynamic";
 
@@ -76,11 +77,15 @@ export async function POST(req: Request) {
       where: { id: thread.id },
       data: { agentActiveAt: now, lastMessageAt: now, status: "OPEN", unreadAdmin: 0 },
     });
+    // Live: straight to the customer's chat window, and to other admins.
+    publish({ type: "messages", threadId: thread.id, messages: [toWire(msg)], agent: true });
+    publish({ type: "thread", threadId: thread.id, audience: "admin" });
     return NextResponse.json({ message: toWire(msg) });
   }
   await prisma.chatThread.update({
     where: { id: thread.id },
     data: d.action === "read" ? { unreadAdmin: 0 } : { status: "CLOSED", unreadAdmin: 0, agentActiveAt: null },
   });
+  publish({ type: "thread", threadId: thread.id, audience: "admin" });
   return NextResponse.json({ ok: true });
 }
