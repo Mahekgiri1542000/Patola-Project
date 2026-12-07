@@ -9,7 +9,7 @@ import { usePrefs } from "@/components/prefs/PrefsProvider";
 import { useCart } from "@/components/cart/CartProvider";
 import type { DictKey } from "@/lib/i18n";
 import { useChatSocket } from "./useChatSocket";
-import { AttachButton, EmojiButton, insertAtCursor, MessageFiles, pastedFiles, PendingFiles, prepareFiles, useFileDrop, type ChatFile, type FileError } from "./ChatExtras";
+import { AttachButton, DownloadIcon, EmojiButton, insertAtCursor, MessageFiles, pastedFiles, PendingFiles, prepareFiles, useFileDrop, type ChatFile, type FileError } from "./ChatExtras";
 
 type Msg = {
   id: string;
@@ -74,6 +74,8 @@ export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const last = useRef<string | null>(null);
   const [agentTyping, setAgentTyping] = useState(false);
+  const [menu, setMenu] = useState(false); // header "⋯" menu: download the chat / its files
+  const menuRef = useRef<HTMLDivElement>(null);
   const openRef = useRef(open);
   openRef.current = open;
   const sending = useRef(false);
@@ -105,6 +107,15 @@ export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
   // Signing in or out re-renders the layout with the new value. Signed out, nothing from the last
   // person's conversation stays on screen.
   useEffect(() => setAuthed(signedIn), [signedIn]);
+  useEffect(() => {
+    if (!menu) return;
+    const away = (e: PointerEvent) => !menuRef.current?.contains(e.target as Node) && setMenu(false);
+    addEventListener("pointerdown", away);
+    return () => removeEventListener("pointerdown", away);
+  }, [menu]);
+  useEffect(() => {
+    if (!open) setMenu(false);
+  }, [open]);
   useEffect(() => {
     if (authed) return;
     setMessages([]);
@@ -284,6 +295,37 @@ export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
             <p className="font-display text-xl leading-none">{t("chat.title")}</p>
             <p className="mt-1 truncate text-[11px] text-ivory/70">{agent ? t("chat.agent") : t("chat.status")}</p>
           </div>
+          {authed && messages.some((m) => !m.pending) && (
+            <div ref={menuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setMenu((v) => !v)}
+                aria-label={t("chat.menu")}
+                aria-expanded={menu}
+                aria-haspopup="menu"
+                title={t("chat.menu")}
+                className="grid h-9 w-9 place-items-center rounded-full transition-colors hover:bg-ivory/10"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
+              </button>
+              {menu && (
+                <div role="menu" className="absolute right-0 top-11 z-30 w-60 border border-line bg-ivory py-1.5 text-ink shadow-[0_18px_40px_-18px_rgb(23_18_15/0.45)]">
+                  <a role="menuitem" href="/api/chat/export?format=txt" download onClick={() => setMenu(false)} className="flex items-center gap-2.5 px-4 py-2.5 text-[13px] transition-colors hover:bg-paper">
+                    <DownloadIcon className="h-4 w-4 text-maroon" />
+                    {t("chat.exportChat")}
+                  </a>
+                  {messages.some((m) => !!(m.meta as { files?: unknown[] } | null)?.files?.length) ? (
+                    <a role="menuitem" href="/api/chat/export?format=zip" download onClick={() => setMenu(false)} className="flex items-center gap-2.5 px-4 py-2.5 text-[13px] transition-colors hover:bg-paper">
+                      <DownloadIcon className="h-4 w-4 text-maroon" />
+                      {t("chat.exportFiles")}
+                    </a>
+                  ) : (
+                    <p className="px-4 py-2.5 text-[12px] text-muted">{t("chat.noFiles")}</p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <button type="button" onClick={() => setOpen(false)} aria-label={t("chat.close")} className="grid h-9 w-9 place-items-center rounded-full transition-colors hover:bg-ivory/10">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>

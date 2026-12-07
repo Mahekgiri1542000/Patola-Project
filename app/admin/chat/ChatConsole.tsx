@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatINR } from "@/lib/format";
 import { useChatSocket } from "@/components/chat/useChatSocket";
-import { AttachButton, EmojiButton, insertAtCursor, MessageFiles, pastedFiles, PendingFiles, prepareFiles, useFileDrop, type ChatFile, type FileError } from "@/components/chat/ChatExtras";
+import { AttachButton, DownloadIcon, EmojiButton, insertAtCursor, MessageFiles, pastedFiles, PendingFiles, prepareFiles, useFileDrop, type ChatFile, type FileError } from "@/components/chat/ChatExtras";
 
 const FILE_ERRORS: Record<FileError, string> = {
   type: "Only JPG, PNG, WebP or PDF files can be sent.",
@@ -263,6 +263,14 @@ export function ChatConsole({ initialThread = null }: { initialThread?: string |
                   {current.page && <> · started on <span className="font-mono">{current.page}</span></>}
                 </p>
               </div>
+              <a href={`/api/chat/export?format=txt&thread=${current.id}`} download className="btn btn-outline btn-sm gap-1.5" title="The whole conversation as a text file">
+                <DownloadIcon className="h-3.5 w-3.5" /> Export chat
+              </a>
+              {messages.some((m) => !!(m.meta as { files?: unknown[] } | null)?.files?.length) && (
+                <a href={`/api/chat/export?format=zip&thread=${current.id}`} download className="btn btn-outline btn-sm gap-1.5" title="Every photo and PDF in this chat, plus the transcript, as a .zip">
+                  <DownloadIcon className="h-3.5 w-3.5" /> Download files
+                </a>
+              )}
               {current.status !== "CLOSED" && (
                 <button
                   type="button"

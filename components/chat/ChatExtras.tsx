@@ -247,6 +247,14 @@ export function PendingFiles({ files, onRemove, removeLabel }: { files: File[]; 
   );
 }
 
+export function DownloadIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />
+    </svg>
+  );
+}
+
 /** Files in a sent message: photo thumbnails that open full size, and PDF cards that download. */
 export function MessageFiles({ files, local, align = "start", downloadLabel }: { files: ChatFile[]; local?: string[]; align?: "start" | "end"; downloadLabel: string }) {
   return (
@@ -256,10 +264,22 @@ export function MessageFiles({ files, local, align = "start", downloadLabel }: {
         return (
           <li key={f.id}>
             {isImage(f.ext) ? (
-              <a href={href} target="_blank" rel="noopener" className="block overflow-hidden border border-line bg-sand" title={f.name}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={href} alt={f.name} loading="lazy" className="h-28 w-28 object-cover transition-transform duration-500 hover:scale-105" />
-              </a>
+              <span className="group/file relative block">
+                <a href={href} target="_blank" rel="noopener" className="block overflow-hidden border border-line bg-sand" title={f.name}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={href} alt={f.name} loading="lazy" className="h-28 w-28 object-cover transition-transform duration-500 hover:scale-105" />
+                </a>
+                {/* Save the photo (opening it only shows it) */}
+                <a
+                  href={local?.[i] || `${fileUrl(f)}?download=1`}
+                  download={f.name}
+                  aria-label={`${downloadLabel} ${f.name}`}
+                  title={`${downloadLabel} ${f.name}`}
+                  className="absolute bottom-1.5 right-1.5 grid h-7 w-7 place-items-center rounded-full bg-ink/70 text-ivory shadow transition-colors hover:bg-maroon sm:opacity-0 sm:group-hover/file:opacity-100 sm:focus:opacity-100"
+                >
+                  <DownloadIcon className="h-3.5 w-3.5" />
+                </a>
+              </span>
             ) : (
               <a href={href} download={f.name} className="flex w-52 items-center gap-2.5 border border-line bg-ivory p-2 transition-colors hover:border-maroon" title={`${downloadLabel} ${f.name}`}>
                 <PdfIcon className="h-10 w-8 shrink-0 text-maroon" />
