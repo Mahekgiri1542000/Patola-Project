@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Geist_Mono, Manrope, Noto_Sans_Devanagari, Noto_Sans_Gujarati, Noto_Serif_Devanagari, Noto_Serif_Gujarati } from "next/font/google";
+import { DM_Sans, Fraunces, Geist_Mono, Noto_Sans_Devanagari, Noto_Sans_Gujarati, Noto_Serif_Devanagari, Noto_Serif_Gujarati } from "next/font/google";
 import { headers } from "next/headers";
 import { getLanguages, getPrefs, getT } from "@/lib/prefs";
 import "lenis/dist/lenis.css";
 import "./globals.css";
 
-// Display: Fraunces, a soft, warm "old style" serif with a characterful italic (variable: weight, optical size, softness).
-// Text: Manrope, a modern, friendly grotesk that stays clear at small sizes. Codes and order numbers: Geist Mono.
+// "Boutique Luxury" pairing (henu.at, Trending Font Pairings 2026: "Fraunces Soft + DM Sans", for premium e-commerce).
+// Display: Fraunces at full softness, a warm "old style" serif with a characterful italic (variable: weight, optical size, softness).
+// Text: DM Sans, a calm, low-contrast grotesk with optical sizing, clear at small sizes. Codes and order numbers: Geist Mono.
 const serif = Fraunces({
   subsets: ["latin"],
   style: ["normal", "italic"],
@@ -14,7 +15,7 @@ const serif = Fraunces({
   variable: "--font-serif",
   display: "swap",
 });
-const sans = Manrope({ subsets: ["latin"], variable: "--font-body", display: "swap" });
+const sans = DM_Sans({ subsets: ["latin"], axes: ["opsz"], variable: "--font-body", display: "swap" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
 
 // Hindi and Gujarati. Not preloaded: the browser only fetches them when those scripts appear on the page.

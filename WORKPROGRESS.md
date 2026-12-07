@@ -34,7 +34,8 @@ For setup, the security design and the go-live checklist, read [README.md](READM
 - New-notification toasts showed at the top of the screen, half cut off and covering the search bar. The bell sits in the admin top bar, which uses `backdrop-blur`, and a backdrop-filter makes `position: fixed` children position against that bar instead of the window. The toasts now render into `<body>` with `createPortal` ([components/admin/NotificationBell.tsx](components/admin/NotificationBell.tsx)), so they sit at the bottom-right as intended. Type-checked. Not yet seen live: another session's payment work was half-done in the shared tree, so the app couldn't run at the time.
 
 ### Fonts (7 Dec 2026)
-- Headings: **Fraunces**, a soft "old style" variable serif, with optical sizing and `SOFT 50` set in [app/globals.css](app/globals.css). Body text: **Manrope**. Codes and order numbers stay **Geist Mono**. Hindi and Gujarati keep Noto Serif/Sans. All load through `next/font/google` in [app/layout.tsx](app/layout.tsx), so they're self-hosted with no Google request from the visitor's browser. The owner chose this pairing from four options.
+- **Current pairing: "Boutique Luxury", Fraunces Soft + DM Sans**, picked from henu.at's *Trending Font Pairings 2026* (the pairing it recommends for premium e-commerce). This replaced the first choice, Fraunces + Manrope, the same day. Headings: **Fraunces** with optical sizing and `SOFT 100` (fully soft), plus `text-wrap: balance`. Body text: **DM Sans** (optical sizing, line-height 1.65). Paragraphs use `text-wrap: pretty`, so no lone last word. Checked in the browser on the shop page.
+- Earlier the same day: Fraunces + Manrope. Body text was then **Manrope**. Codes and order numbers stay **Geist Mono**. Hindi and Gujarati keep Noto Serif/Sans. All load through `next/font/google` in [app/layout.tsx](app/layout.tsx), so they're self-hosted with no Google request from the visitor's browser. The owner chose this pairing from four options.
 - Manrope is a little wider than the old Geist, so the main menu uses 12px / 0.12em tracking with `whitespace-nowrap`, and the logo can't shrink ([components/store/HeaderShell.tsx](components/store/HeaderShell.tsx)). Checked in the browser at 1536px: the home page and shop fit on one line.
 - To switch fonts later, change the two imports at the top of `app/layout.tsx`. The variables `--font-serif` and `--font-body` stay the same.
 
@@ -284,6 +285,22 @@ These were already working: customer cancellation before shipping, the 7-day ret
 
 Refunds themselves are still paid by hand (UPI or bank transfer). The admin records the amount and UTR, and the customer sees them on their order page.
 
+### Payments: Admin → Payments and Razorpay (added 7 Dec 2026)
+A new admin page, **Admin → Payments** (`/admin/payments`), manages how customers can pay. It needs the new **Payments** permission (Super Admins have it; add it to other roles in Admin → Roles if needed).
+
+- **Each method can be switched on or off:** Razorpay (online), UPI / bank transfer, Cash on delivery and Payment link (abroad). Each can also be limited to a minimum or maximum order total (for example, cash on delivery only up to ₹25,000). Checkout only shows what's allowed for the destination and the total, and the server checks it again when the order is placed.
+- **UPI:** enter the shop's UPI ID and payee name. After ordering, customers see the ID, a QR code and a button that opens their UPI app with the amount and order number filled in (also on their order page until it's paid). Without an ID it works as before: details are sent by phone.
+- **Razorpay:** paste the key id, key secret and webhook secret. The secrets are encrypted with `AUTH_SECRET` and never shown again. Keys are tried against Razorpay before they're saved, and **Test connection** checks them any time. **Only Super Admins can change the keys**, because the keys decide whose account the money goes to. Optionally offer it abroad too (international cards must be on in the Razorpay account).
+- **How an online payment works:** the order is saved first (stock held, payment Unpaid), then Razorpay's payment window opens. When it reports success, the server checks Razorpay's signature and marks the order **Paid** (it records the payment id and time). The webhook `/api/webhooks/razorpay` (events `payment.captured` and `order.paid`, signed with the webhook secret, amount checked) does the same if the customer's browser closes too soon. If the customer closes the window, the order stays Unpaid and they can **Pay now** from their order page. The Payments page lists online orders still waiting for payment.
+- The admin order page shows the Razorpay payment id with a link to it in the Razorpay dashboard.
+- **With nothing saved, the shop behaves exactly as before:** COD, UPI and payment link on, Razorpay off.
+
+**Not done yet:** refunds of online payments are not sent through the Razorpay API. Issue them in the Razorpay dashboard and record them under Returns as usual. Unpaid online orders are not cancelled automatically; cancel them by hand to release the stock.
+
+**Files and database:** rules shared with checkout in [lib/payments.ts](lib/payments.ts); settings, Razorpay API, signatures and UPI QR in [lib/payment-gateways.ts](lib/payment-gateways.ts); admin in [app/admin/payments/](app/admin/payments/) and [components/admin/PaymentForms.tsx](components/admin/PaymentForms.tsx); customer payment in [app/(store)/checkout/payment.ts](app/(store)/checkout/payment.ts) and [components/store/OnlinePay.tsx](components/store/OnlinePay.tsx); webhook in [app/api/webhooks/razorpay/route.ts](app/api/webhooks/razorpay/route.ts). The CSP in [middleware.ts](middleware.ts) allows Razorpay's window (`frame-src`, `connect-src`). Database: a new `PaymentMethod` table, and `Order.gatewayOrderId`, `gatewayPaymentId`, `paidAt`. Customer text is in [lib/i18n/dict/payments.ts](lib/i18n/dict/payments.ts) (English, Hindi, Gujarati).
+
+**To go live with Razorpay:** run `npm run db:push` (it only adds things). In the Razorpay dashboard, create API keys and a webhook pointing at `https://<your domain>/api/webhooks/razorpay`. Paste all three values in Admin → Payments, press Test connection, and switch Razorpay on. Try one payment with test keys (`rzp_test_…`) before switching to live keys.
+
 ### Security
 Firewall, rate limits, CSRF check, CSP nonce, account lockout, 2FA, an audit log and magic-byte checks on image uploads. Details are in the README.
 
@@ -353,7 +370,7 @@ Firewall, rate limits, CSRF check, CSP nonce, account lockout, 2FA, an audit log
 | 5a | Client sign-off on the new opening and animations | Show the client the opening on a fresh visit (private window). If they want it shorter or longer, see the timing note in section 2. |
 | 5 | Placeholder content | The marketing copy (testimonials, "40+ weaver families", certifications) is placeholder text. Replace it with real content. |
 | 5d | Client IP header is trusted | Rate limits use the first `X-Forwarded-For` address ([lib/auth.ts](lib/auth.ts) `getClientIp`). Behind Cloudflare or nginx that's right, but if the server is ever reachable directly, someone could fake the header to get around the per-IP limits. When going live, read the address only from the proxy (e.g. Cloudflare's `CF-Connecting-IP`), or block direct access to the server. |
-| 6 | Go-live items | Postgres, HTTPS and Cloudflare, Redis for rate limits if there's more than one server, S3 or Cloudinary for uploads, and Razorpay or Cashfree for online payments. See "Before going live" in the README. |
+| 6 | Go-live items | Postgres, HTTPS and Cloudflare, Redis for rate limits if there's more than one server, S3 or Cloudinary for uploads. Razorpay is built in (Admin → Payments); it only needs live keys and the webhook set up. See "Before going live" in the README. |
 
 ---
 

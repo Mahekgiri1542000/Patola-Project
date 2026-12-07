@@ -35,7 +35,8 @@
     color: var(--color-ink);
     font-family: var(--font-sans);
     font-size: 15px;
-    line-height: 1.6;
+    line-height: 1.65; /* DM Sans reads best with a little more air */
+    font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -44,10 +45,12 @@
     font-family: var(--font-display);
     font-weight: 400;
     font-optical-sizing: auto; /* Fraunces gets finer as it gets bigger */
-    font-variation-settings: "SOFT" 50; /* rounder, warmer serifs */
+    font-variation-settings: "SOFT" 100; /* "Fraunces Soft": fully rounded, warm serifs */
     letter-spacing: -0.02em;
+    text-wrap: balance; /* even line lengths, no one-word last lines */
     line-height: 1;
   }
+  p { text-wrap: pretty; } /* avoids a lone word on the last line */
   ::selection { background: var(--color-maroon); color: var(--color-ivory); }
   :focus-visible {
     outline: 1.5px solid var(--color-marigold);
