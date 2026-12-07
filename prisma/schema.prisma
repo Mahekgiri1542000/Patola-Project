@@ -91,6 +91,9 @@ model Product {
   active         Boolean     @default(true)
   categoryId     String
   category       Category    @relation(fields: [categoryId], references: [id])
+  type           String      @default("SIMPLE") // SIMPLE | BUNDLE (sold as one, takes stock from its parts) | GROUPED (a page of products bought separately)
+  components     ProductLink[] @relation("parent") // a bundle's parts, or a group's products
+  partOf         ProductLink[] @relation("child")
   orderItems     OrderItem[]
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
@@ -121,6 +124,9 @@ model Order {
   paymentMethod  String // COD | UPI
   paymentStatus  String          @default("UNPAID") // UNPAID | PAID | REFUNDED
   discount       Int             @default(0) // coupon discount in rupees
+  offerDiscount  Int             @default(0) // automatic offer (BOGO, bulk, spend & save) in rupees
+  offerId        String?
+  offerName      String? // the offer's customer wording when ordered
   couponCode     String?
   couponId       String?
   coupon         Coupon?         @relation(fields: [couponId], references: [id], onDelete: SetNull)
@@ -354,4 +360,38 @@ model ShippingZone {
   sortOrder    Int      @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+}
+
+/// Parts of a bundle (with quantities) or products of a group.
+model ProductLink {
+  id        String  @id @default(cuid())
+  parentId  String
+  parent    Product @relation("parent", fields: [parentId], references: [id], onDelete: Cascade)
+  childId   String
+  child     Product @relation("child", fields: [childId], references: [id], onDelete: Cascade)
+  quantity  Int     @default(1)
+  sortOrder Int     @default(0)
+
+  @@unique([parentId, childId])
+  @@index([childId])
+}
+
+/// Automatic offers: applied at checkout without a code. Managed in Admin → Offers.
+model Offer {
+  id            String    @id @default(cuid())
+  name          String // admin's name for it
+  type          String // BOGO | BULK | CART
+  buyQty        Int       @default(1) // BOGO: buy this many; BULK: minimum pieces
+  getQty        Int       @default(1) // BOGO: get this many
+  percent       Int       @default(100) // BOGO: % off the "get" pieces (100 = free); BULK and CART: % off
+  amountOff     Int? // CART: flat rupees off instead of a percentage
+  minSubtotal   Int       @default(0) // CART: spend at least this
+  categoryId    String? // only products in this category
+  productId     String? // only this product
+  active        Boolean   @default(true)
+  showOnProduct Boolean   @default(true) // advertise on product pages
+  startsAt      DateTime?
+  endsAt        DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 }

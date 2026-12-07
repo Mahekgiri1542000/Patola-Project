@@ -120,6 +120,8 @@ export const en = {
 
   "card.quick": "Quick view",
   "card.sold": "Sold out",
+  "card.from": "From",
+  "card.bundle": "Set",
   "card.save": "Save",
 
   "bag.title": "Your bag",
@@ -307,6 +309,8 @@ export const hi: Tr<typeof en> = {
 
   "card.quick": "झलक देखें",
   "card.sold": "बिक गया",
+  "card.from": "शुरुआत",
+  "card.bundle": "सेट",
   "card.save": "बचत",
 
   "bag.title": "आपका बैग",
@@ -494,6 +498,8 @@ export const gu: Tr<typeof en> = {
 
   "card.quick": "ઝલક જુઓ",
   "card.sold": "વેચાઈ ગયું",
+  "card.from": "શરૂઆત",
+  "card.bundle": "સેટ",
   "card.save": "બચત",
 
   "bag.title": "તમારી બેગ",

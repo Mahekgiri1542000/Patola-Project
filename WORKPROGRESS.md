@@ -230,18 +230,59 @@ A modern back-office layout. It is scoped to the `.admin` class, so the storefro
 - **Files:** pure sums in [lib/shipping-rates.ts](lib/shipping-rates.ts) (shared by checkout and server) and database loading in [lib/shipping-zones.ts](lib/shipping-zones.ts). [lib/shipping.ts](lib/shipping.ts) is the older courier-tracking code.
 - **Database:** `ShippingZone`, plus `Order.country` and `Order.shippingZone`.
 
+### Bundles, grouped products and automatic offers (added 7 Dec 2026)
+**Product types:** the product editor has a "Product type" choice.
+- **Single product:** works as before.
+- **Bundle:** for example saree + 2 dupattas sold as one item at its own price. You pick the parts and their quantities, and the editor shows the "bought separately" total. Putting that total as MRP shows customers the saving.
+  - A bundle has no stock of its own. Its stock is how many complete sets the parts allow.
+  - Buying a bundle takes each part from stock. Cancelling or returning it puts the parts back.
+  - The product page lists "What's in the set" with the separate price struck through, and shop cards show a "Set" tag.
+- **Grouped product:** one page listing several products, each with its own price and Add to bag button.
+  - The group itself can't go in the bag.
+  - It shows "From" the cheapest product, and its stock is the total of its products' stock.
+
+**Rules:**
+- Bundles and groups can only contain single products.
+- A product that is inside a bundle or group can't become one itself.
+- The stock of a bundle or group can't be typed in by hand. It's recalculated whenever a part's stock or price changes: orders, cancellations, returns, quick stock, editing, hiding or deleting a part.
+
+**Admin → Offers** (`/admin/offers`, Sales group; uses the "Coupons & offers" permission). These are automatic deals, with no code needed:
+- **Buy X, get Y:** buy 1 get 1 free, buy 2 get 1 at 50% off, and so on. Pieces are sorted by price, and in each group the cheapest ones are discounted.
+- **Quantity discount:** a percentage off when buying N or more pieces.
+- **Spend & save:** a percentage or rupee amount off once the bag reaches an amount.
+
+Each offer can cover everything, one category or one product. It also has optional start and end dates, Pause and Delete, and a "show on product pages" switch. The editor shows a live preview of the customer wording, and the list shows how many orders used each offer and how much customers saved.
+
+**How offers apply:**
+- If several apply, the one that saves most is used. Coupons can still be added on top, but together they never take more than the bag is worth.
+- Product pages advertise offers with an "Offer" tag. The bag and checkout show the offer line. Orders store the offer name and amount, so deleting an offer doesn't change past orders.
+- Admin and customer order pages and the order email show the offer.
+- If an offer changes after the customer sees the total, the order is refused and the customer is asked to check the new total.
+
+**Files and database:**
+- Pricing rules: [lib/offers.ts](lib/offers.ts). Loading offers: [lib/offers-db.ts](lib/offers-db.ts). Bundle and group stock: [lib/bundles.ts](lib/bundles.ts).
+- Database: `Product.type`, `ProductLink`, `Offer`, and `Order.offerDiscount`, `offerId`, `offerName`.
+
 ### Security
 Firewall, rate limits, CSRF check, CSP nonce, account lockout, 2FA, an audit log and magic-byte checks on image uploads. Details are in the README.
 
 ### Full store test, `npm run test:e2e` (added 7 Dec 2026)
-- [scripts/e2e-store-test.mjs](scripts/e2e-store-test.mjs) runs **102 checks**. It submits the real forms the way a browser without JavaScript does, against a dev server on :3001 with email and SMS switched off. The command is at the top of the file.
-- Last run: **102/102 passed**. It covers:
+- [scripts/e2e-store-test.mjs](scripts/e2e-store-test.mjs) runs **126 checks**. It submits the real forms the way a browser without JavaScript does, against a dev server on :3001 with email and SMS switched off. The command is at the top of the file.
+- Last run: **126/126 passed** (one run showed a dev-server cache error on `/`, which the production build doesn't have). It covers:
   - All store pages.
   - Admin: category create and rename; product create, edit, discount badge and quick stock; coupon create; a used coupon can only be paused.
   - Checkout with a 10% coupon: totals, stock taken off and coupon use counted. A second use is refused.
   - Order handling: confirm and mark paid, shipment and tracking number, the "delivered" event, and the customer's timeline.
   - Return requested, approved, received, then refunded with the stock put back.
   - Shipping: create a zone, refuse a country already in another zone, and place an order from Japan by payment link, checking the charge, country, phone, stock and email with no SMS. COD, UPI and an outdated charge are refused abroad. Then edit the zone, switch it off (Japan disappears from checkout), delete it, and check India still needs a 6-digit PIN code.
+  - Bundles, groups and offers:
+    - Create a bundle (stock from its parts) and a group ("From" price, total stock). A one-piece bundle is refused.
+    - Bundle and group pages work.
+    - Create a BOGO offer (and a bad offer is refused), and see it advertised.
+    - The group itself can't be bought, and an outdated offer total is refused.
+    - Order a bundle plus 2 dupattas with BOGO: ₹23,000 − ₹4,000 = ₹19,000, with the parts taken from stock and the group recalculated.
+    - Cancelling puts the parts back.
+    - Pause, edit and delete the offer; the order keeps its offer record.
   - Roles: create a role, edit sections, add staff, and the 2FA requirement. The Product Keeper is blocked from 7 other sections and a replayed order form, and sees no order or chat alerts. The Blog Editor drafts, publishes and unpublishes, can't make staff, and script and `javascript:` content is neutralised.
   - Super Admin safeguards, and removed staff being signed out.
 - All test records are deleted afterwards. The security log keeps its "QA" entries, as a log should.
@@ -282,6 +323,7 @@ Firewall, rate limits, CSRF check, CSP nonce, account lockout, 2FA, an audit log
 | 5b | Check the new admin screens in a browser | Sign in as admin and go through the dashboard, sidebar collapse, Ctrl K search, the phone menu and each admin page. Not done yet because admin sign-in needs the owner's 2FA phone. |
 | 5a | Client sign-off on the new opening and animations | Show the client the opening on a fresh visit (private window). If they want it shorter or longer, see the timing note in section 2. |
 | 5 | Placeholder content | The marketing copy (testimonials, "40+ weaver families", certifications) is placeholder text. Replace it with real content. |
+| 5d | Client IP header is trusted | Rate limits use the first `X-Forwarded-For` address ([lib/auth.ts](lib/auth.ts) `getClientIp`). Behind Cloudflare or nginx that's right, but if the server is ever reachable directly, someone could fake the header to get around the per-IP limits. When going live, read the address only from the proxy (e.g. Cloudflare's `CF-Connecting-IP`), or block direct access to the server. |
 | 6 | Go-live items | Postgres, HTTPS and Cloudflare, Redis for rate limits if there's more than one server, S3 or Cloudinary for uploads, and Razorpay or Cashfree for online payments. See "Before going live" in the README. |
 
 ---

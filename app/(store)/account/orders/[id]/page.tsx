@@ -104,6 +104,9 @@ export default async function CustomerOrderPage({ params }: { params: Promise<{ 
               {order.discount > 0 && (
                 <div className="flex justify-between"><dt className="text-muted">{t("orders.coupon", { code: order.couponCode ?? "" })}</dt><dd className="font-mono text-teal">−{formatINR(order.discount)}</dd></div>
               )}
+              {order.offerDiscount > 0 && (
+                <div className="flex justify-between gap-3"><dt className="text-muted">{t("orders.offer", { name: order.offerName ?? "" })}</dt><dd className="shrink-0 font-mono text-teal">−{formatINR(order.offerDiscount)}</dd></div>
+              )}
               <div className="flex justify-between"><dt className="text-muted">{t("orders.shipping")}</dt><dd className="font-mono">{order.shipping ? formatINR(order.shipping) : t("orders.free")}</dd></div>
               <div className="flex items-baseline justify-between border-t border-ink/10 pt-4"><dt className="text-lg">{t("orders.total")}</dt><dd className="font-mono text-2xl">{formatINR(order.total)}</dd></div>
             </dl>

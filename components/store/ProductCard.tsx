@@ -12,6 +12,7 @@ export type CardProduct = {
   stock: number;
   weave: string | null;
   images: string;
+  type?: string; // GROUPED shows "from" the cheapest; BUNDLE gets a "Set" tag
 };
 
 export function ProductCard({ p, index = 0, className = "" }: { p: CardProduct; index?: number; className?: string }) {
@@ -47,7 +48,9 @@ export function ProductCard({ p, index = 0, className = "" }: { p: CardProduct; 
         {p.weave && <p className="text-[10.5px] tracking-[0.16em] text-muted uppercase"><Tx k={`weave.${p.weave}`} /></p>}
         <h3 className="font-sans text-[15px] leading-snug tracking-[0.01em] text-maroon transition-colors group-hover:text-ink">{p.name}</h3>
         <p className="text-sm text-muted">
+          {p.type === "GROUPED" && <><Tx k="card.from" /> </>}
           <Money inr={p.price} />
+          {p.type === "BUNDLE" && <span className="ml-2 rounded-full border border-maroon/30 px-2 py-0.5 text-[10px] tracking-[0.12em] text-maroon uppercase"><Tx k="card.bundle" /></span>}
           {off > 0 && <Money inr={p.compareAtPrice!} className="ml-2 text-xs line-through opacity-70" />}
         </p>
       </div>

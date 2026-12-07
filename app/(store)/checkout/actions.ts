@@ -9,6 +9,9 @@ import { rateLimit } from "@/lib/rate-limit";
 import { cartItemsSchema, checkoutSchema, couponCodeSchema } from "@/lib/validators";
 import { methodsFor, shippingFee, zoneFor } from "@/lib/shipping-rates";
 import { activeZones } from "@/lib/shipping-zones";
+import { bestOffer, offerLabel } from "@/lib/offers";
+import { liveOffers } from "@/lib/offers-db";
+import { OutOfStock, takeStock } from "@/lib/bundles";
 import { CouponError, claimCoupon, evaluateCoupon } from "@/lib/coupons";
 import { formatINR } from "@/lib/format";
 import { getPrefs, getT } from "@/lib/prefs";
@@ -143,17 +146,27 @@ export async function placeOrder(_: CheckoutState, fd: FormData): Promise<Checko
   try {
     const order = await prisma.$transaction(async (tx) => {
       // Prices always come from the database, never from the browser.
-      const products = await tx.product.findMany({ where: { id: { in: [...qty.keys()] }, active: true } });
+      // A grouped product is only a page; its products go in the bag, never the group itself.
+      const products = await tx.product.findMany({ where: { id: { in: [...qty.keys()] }, active: true, type: { not: "GROUPED" } } });
       if (products.length !== qty.size) throw new StockError(t("checkout.errUnavailable"));
 
       let subtotal = 0;
       for (const p of products) {
         const q = qty.get(p.id)!;
-        // Conditional decrement: fails if someone else bought the last piece first.
-        const res = await tx.product.updateMany({ where: { id: p.id, stock: { gte: q } }, data: { stock: { decrement: q } } });
-        if (res.count === 0) throw new StockError(t("checkout.errStock", { n: p.stock, name: p.name }));
+        // Conditional decrement (a bundle takes each of its parts): fails if someone else bought the last piece first.
+        try {
+          await takeStock(tx, p, q);
+        } catch (e) {
+          if (e instanceof OutOfStock) throw new StockError(t("checkout.errStock", { n: e.product.stock, name: e.product.name }));
+          throw e;
+        }
         subtotal += p.price * q;
       }
+      // Automatic offer (BOGO, quantity, spend & save): the one that saves most, worked out on DB prices.
+      const best = bestOffer(await liveOffers(tx), products.map((p) => ({ productId: p.id, categoryId: p.categoryId, price: p.price, quantity: qty.get(p.id)! })));
+      const offerDiscount = best?.discount ?? 0;
+      const shownOffer = fd.get("offerQuote");
+      if (shownOffer !== null && Number(shownOffer) !== offerDiscount) throw new StockError(t("checkout.errOfferChanged"));
       // Coupon is re-checked here against DB prices; the browser's preview is never trusted.
       let discount = 0;
       let couponId: string | null = null;
@@ -161,7 +174,8 @@ export async function placeOrder(_: CheckoutState, fd: FormData): Promise<Checko
         const lines = products.map((p) => ({ categoryId: p.categoryId, price: p.price, quantity: qty.get(p.id)! }));
         const res = await evaluateCoupon(tx, data.coupon, user.id, lines);
         await claimCoupon(tx, res.coupon);
-        discount = res.discount;
+        // Together the offer and the coupon can't take more than the bag is worth.
+        discount = Math.min(res.discount, subtotal - offerDiscount);
         couponId = res.coupon.id;
       }
       // Delivery charge from the zone as it is now (re-read here, so a change made meanwhile isn't missed).
@@ -197,14 +211,17 @@ export async function placeOrder(_: CheckoutState, fd: FormData): Promise<Checko
           discount,
           couponId,
           couponCode: couponId ? data.coupon : null,
-          total: subtotal - discount + shipping,
+          offerDiscount,
+          offerId: best?.offer.id ?? null,
+          offerName: best ? offerLabel(best.offer, t, formatINR) : null,
+          total: subtotal - discount - offerDiscount + shipping,
           items: {
             create: products.map((p) => ({ productId: p.id, name: p.name, sku: p.sku, price: p.price, quantity: qty.get(p.id)! })),
           },
         },
       });
     });
-    await audit("order.placed", { userId: user.id, detail: order.couponCode ? `${order.orderNumber} coupon=${order.couponCode}` : order.orderNumber });
+    await audit("order.placed", { userId: user.id, detail: [order.orderNumber, order.couponCode && `coupon=${order.couponCode}`, order.offerId && `offer=${order.offerName}`].filter(Boolean).join(" ") });
     // Remember the number on the account for next time.
     if (!user.phone && india) await prisma.user.update({ where: { id: user.id }, data: { phone: data.phone } }).catch(() => null);
     // Emails, SMS and the admin bell go out after the response, so the shopper isn't kept waiting.
@@ -240,4 +257,23 @@ export async function verifyCheckoutCode(phone: string, code: string): Promise<O
   if ("ok" in res) return { ok: true, token: res.token };
   if (res.error === "wrong") return { error: t("otp.err.wrong", { left: res.left }) };
   return { error: t(`otp.err.${res.error}`) };
+}
+
+/* ── Automatic offers: preview for the bag and checkout ── */
+
+export type OfferQuote = { discount: number; label: string | null };
+
+/** The offer the bag qualifies for right now (prices from the DB). Signed-in or not. */
+export async function quoteOffers(items: unknown): Promise<OfferQuote> {
+  if (!rateLimit(`offers:${await getClientIp()}`, 120, 60_000).ok) return { discount: 0, label: null };
+  const it = itemsSchema.safeParse(items);
+  if (!it.success) return { discount: 0, label: null };
+  const products = await prisma.product.findMany({ where: { id: { in: it.data.map((i) => i.productId) }, active: true, type: { not: "GROUPED" } } });
+  const lines = it.data.flatMap((i) => {
+    const p = products.find((x) => x.id === i.productId);
+    return p ? [{ productId: p.id, categoryId: p.categoryId, price: p.price, quantity: i.quantity }] : [];
+  });
+  const best = bestOffer(await liveOffers(), lines);
+  if (!best) return { discount: 0, label: null };
+  return { discount: best.discount, label: offerLabel(best.offer, await getT(), formatINR) };
 }

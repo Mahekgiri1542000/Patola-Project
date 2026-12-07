@@ -7,7 +7,11 @@ export const metadata = { title: "New product" };
 
 export default async function NewProduct() {
   await requirePermission("products");
-  const categories = await prisma.category.findMany({ orderBy: { sortOrder: "asc" }, select: { id: true, name: true } });
+  const [categories, choices] = await Promise.all([
+    prisma.category.findMany({ orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
+    // Single products that can go in a bundle or group.
+    prisma.product.findMany({ where: { type: "SIMPLE" }, orderBy: { name: "asc" }, select: { id: true, name: true, sku: true, price: true, stock: true, active: true } }),
+  ]);
   return (
     <div className="space-y-6">
       <Link href="/admin/products" className="text-sm text-muted hover:text-maroon">← Products</Link>
@@ -15,7 +19,7 @@ export default async function NewProduct() {
       {categories.length === 0 ? (
         <p className="alert-error">Create a category first. <Link href="/admin/categories" className="underline">Go to categories</Link></p>
       ) : (
-        <ProductForm categories={categories} />
+        <ProductForm categories={categories} choices={choices} />
       )}
     </div>
   );

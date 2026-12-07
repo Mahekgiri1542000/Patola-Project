@@ -7,7 +7,7 @@ import { ProductImage } from "@/components/PatolaArt";
 import { formatINR } from "@/lib/format";
 import { usePrefs } from "@/components/prefs/PrefsProvider";
 import { Field, SelectField, TextAreaField } from "@/components/forms/Field";
-import { placeOrder, previewCoupon, type CheckoutState, type CouponPreview } from "./actions";
+import { placeOrder, previewCoupon, quoteOffers, type CheckoutState, type CouponPreview, type OfferQuote } from "./actions";
 import { PhoneVerify } from "./PhoneVerify";
 import { methodsFor, shippingFee, zoneFor, type PayMethod, type Zone } from "@/lib/shipping-rates";
 
@@ -150,8 +150,19 @@ export function CheckoutForm({ defaults, offers, otp, shipping }: {
   const approx = (n: number) => (cur !== "INR" ? ` (≈ ${money(n)})` : "");
   const [state, action, pending] = useActionState<CheckoutState, FormData>(placeOrder, undefined);
   const [coupon, setCoupon] = useState<Applied | null>(null);
-  const discount = coupon ? Math.min(coupon.discount, subtotal) : 0;
   const lineItems = items.map((i) => ({ productId: i.productId, quantity: i.quantity }));
+  // Automatic offer (BOGO etc.), worked out on the server for the current bag.
+  const [offer, setOffer] = useState<OfferQuote | null>(null);
+  const bagKey = JSON.stringify(lineItems);
+  useEffect(() => {
+    if (!ready || !lineItems.length) return;
+    let live = true;
+    quoteOffers(lineItems).then((q) => live && setOffer(q)).catch(() => live && setOffer(null));
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bagKey, ready]);
+  const offerOff = offer ? Math.min(offer.discount, subtotal) : 0;
+  const discount = coupon ? Math.min(coupon.discount, subtotal - offerOff) : 0;
   // Destination: decides the delivery charge (same sums the server does) and which payment methods are offered.
   const [country, setCountry] = useState(shipping.country);
   const india = country === "IN";
@@ -159,7 +170,7 @@ export function CheckoutForm({ defaults, offers, otp, shipping }: {
   const methods: PayMethod[] = zone ? methodsFor(zone, country) : [];
   const pieces = items.reduce((n, i) => n + i.quantity, 0);
   const fee = zone ? shippingFee(zone, subtotal, pieces) : 0;
-  const total = subtotal - discount + fee;
+  const total = subtotal - offerOff - discount + fee;
   // Mobile-number check: only for the payment methods that need it, and only for numbers not verified before.
   // The code goes by Indian SMS, so it applies to Indian numbers only.
   const [phone, setPhone] = useState(defaults.phone);
@@ -230,6 +241,7 @@ export function CheckoutForm({ defaults, offers, otp, shipping }: {
         <input type="hidden" name="items" value={JSON.stringify(lineItems)} />
         {coupon && <input type="hidden" name="coupon" value={coupon.code} />}
         <input type="hidden" name="shipQuote" value={fee} />
+        {offer && <input type="hidden" name="offerQuote" value={offer.discount} />}
 
         <div className="space-y-14">
           <Section n="01" title={t("checkout.secContact")}>
@@ -302,6 +314,9 @@ export function CheckoutForm({ defaults, offers, otp, shipping }: {
           </ul>
           <div className="space-y-2.5 border-t border-ink/15 pt-5 text-sm">
             <div className="flex justify-between"><span className="text-muted">{t("bag.subtotal")}</span><span className="font-mono">{formatINR(subtotal)}</span></div>
+            {offerOff > 0 && (
+              <div className="flex justify-between gap-3"><span className="text-muted">{t("checkout.offerLine", { name: offer?.label ?? "" })}</span><span className="shrink-0 font-mono text-teal">−{formatINR(offerOff)}</span></div>
+            )}
             {discount > 0 && (
               <div className="flex justify-between"><span className="text-muted">{t("checkout.couponLine", { code: coupon?.code ?? "" })}</span><span className="font-mono text-teal">−{formatINR(discount)}</span></div>
             )}
@@ -325,7 +340,7 @@ export function CheckoutForm({ defaults, offers, otp, shipping }: {
             </span>
           </div>
           {cur !== "INR" && <p className="-mt-3 text-right text-xs text-muted">{t("bag.inrNote")}</p>}
-          {discount > 0 && <p className="-mt-3 text-right text-xs text-teal">{t("checkout.youSave", { amt: formatINR(discount) })}</p>}
+          {discount + offerOff > 0 && <p className="-mt-3 text-right text-xs text-teal">{t("checkout.youSave", { amt: formatINR(discount + offerOff) })}</p>}
           {state?.error && <p className="alert-error" role="alert">{state.error}</p>}
           {otpNeeded && !phoneOk && <p className="text-sm text-maroon">{t("otp.needed")}</p>}
           <button className="btn btn-primary w-full" disabled={pending || !ready || blocked}>

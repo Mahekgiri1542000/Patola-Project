@@ -21,6 +21,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { href: "/admin/orders", label: "Orders", icon: "orders", badge: "orders" },
       { href: "/admin/returns", label: "Returns", icon: "returns", badge: "returns" },
       { href: "/admin/coupons", label: "Coupons", icon: "coupons" },
+      { href: "/admin/offers", label: "Offers", icon: "offers" },
       { href: "/admin/shipping", label: "Shipping", icon: "shipping" },
     ],
   },
@@ -289,6 +290,7 @@ function CommandPalette({ pages: allowedPages, perms, onClose }: { pages: Item[]
     const actions = [
       can(perms, "products") && { label: "Add product", hint: "Action", href: "/admin/products/new", icon: "plus" as IconName },
       can(perms, "coupons") && { label: "New coupon", hint: "Action", href: "/admin/coupons/new", icon: "coupons" as IconName },
+      can(perms, "coupons") && { label: "New offer (BOGO, bundle deal…)", hint: "Action", href: "/admin/offers/new", icon: "offers" as IconName },
       can(perms, "blog") && { label: "New blog post", hint: "Action", href: "/admin/blog/new", icon: "blog" as IconName },
       { label: "View store", hint: "Action", href: "/", icon: "store" as IconName },
     ].filter((a) => !!a);

@@ -64,6 +64,14 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
                     <td className="p-3 text-right text-teal tabular-nums">−{formatINR(order.discount)}</td>
                   </tr>
                 )}
+                {order.offerDiscount > 0 && (
+                  <tr>
+                    <td colSpan={4} className="p-3 text-right text-muted">
+                      Offer {order.offerId ? <Link href={`/admin/offers/${order.offerId}`} className="text-teal underline">{order.offerName}</Link> : order.offerName}
+                    </td>
+                    <td className="p-3 text-right text-teal tabular-nums">−{formatINR(order.offerDiscount)}</td>
+                  </tr>
+                )}
                 <tr><td colSpan={4} className="p-3 text-right text-muted">Shipping</td><td className="p-3 text-right tabular-nums">{order.shipping ? formatINR(order.shipping) : "Free"}</td></tr>
                 <tr className="font-semibold"><td colSpan={4} className="p-3 text-right">Total</td><td className="p-3 text-right tabular-nums">{formatINR(order.total)}</td></tr>
               </tfoot>

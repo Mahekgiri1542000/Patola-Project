@@ -9,13 +9,21 @@ import { Money } from "@/components/prefs/PrefsProvider";
 import { couponDiscount, discountPct, parseImages } from "@/lib/format";
 import { getPrefs, getT, localizeCategories, localizeCoupons, localizeProducts } from "@/lib/prefs";
 import { formatMoney, type T } from "@/lib/i18n";
+import { liveOffers } from "@/lib/offers-db";
+import { offerLabel } from "@/lib/offers";
 
 async function getProduct(slug: string) {
-  const p = await prisma.product.findFirst({ where: { slug, active: true }, include: { category: true } });
+  const p = await prisma.product.findFirst({
+    where: { slug, active: true },
+    include: { category: true, components: { orderBy: { sortOrder: "asc" }, include: { child: true } } },
+  });
   if (!p) return null;
   const [lp] = await localizeProducts([p]);
   const [category] = await localizeCategories([p.category]);
-  return { ...lp, category };
+  // A bundle's parts / a group's products (hidden ones are left out of a group, but shown in a bundle's list).
+  const kids = await localizeProducts(p.components.map((c) => c.child));
+  const parts = p.components.map((c, i) => ({ quantity: c.quantity, ...kids[i] })).filter((c) => p.type === "BUNDLE" || c.active);
+  return { ...lp, category, parts };
 }
 
 /** Same wording as describeCoupon, in the visitor's language and currency. */
@@ -44,7 +52,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const related = await localizeProducts(await prisma.product.findMany({
     where: { categoryId: p.categoryId, active: true, NOT: { id: p.id } },
     take: 4,
-    select: { id: true, name: true, slug: true, price: true, compareAtPrice: true, stock: true, weave: true, images: true },
+    select: { id: true, name: true, slug: true, price: true, compareAtPrice: true, stock: true, weave: true, images: true, type: true },
   }));
 
   const specs = [[t("product.spec.weave"), p.weave && t(`weave.${p.weave}`, p.weave)], [t("product.spec.fabric"), p.fabric], [t("product.spec.colour"), p.color], [t("product.spec.sku"), p.sku]].filter(([, v]) => v);
@@ -64,6 +72,14 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     })
   ).filter((c) => c.usageLimit === null || c.usedCount < c.usageLimit);
   const localOffers = await localizeCoupons(offers);
+  // Automatic offers (BOGO, quantity, spend & save) that cover this piece.
+  const autoOffers = (await liveOffers()).filter(
+    (o) => o.showOnProduct && (o.productId ? o.productId === p.id : o.categoryId ? o.categoryId === p.categoryId : true),
+  );
+  const bundle = p.type === "BUNDLE";
+  const grouped = p.type === "GROUPED";
+  const worth = p.parts.reduce((n, c) => n + c.price * c.quantity, 0);
+  const [sepBefore, sepAfter = ""] = t("product.separately").split("{amt}");
   // "Pay {amt} with this code": split around the amount so it can be shown with <Money>.
   const [payBefore, payAfter = ""] = t("product.offerPay").split("{amt}");
 
@@ -112,8 +128,14 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               <p className="text-xs text-muted" data-reveal>{t("product.taxes")}</p>
             </div>
 
-            {localOffers.length > 0 && (
+            {localOffers.length + autoOffers.length > 0 && (
               <ul className="space-y-2 border border-dashed border-maroon/30 bg-paper p-4" data-reveal aria-label={t("product.offers")}>
+                {autoOffers.map((o) => (
+                  <li key={o.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+                    <span className="bg-teal px-2 py-0.5 font-mono text-[11px] tracking-[0.12em] text-ivory uppercase">{t("product.autoOffer")}</span>
+                    <span>{offerLabel(o, t, fmt)}</span>
+                  </li>
+                ))}
                 {localOffers.map((c) => {
                   const qualifies = p.price >= c.minSubtotal;
                   const best = p.price - couponDiscount(c, p.price);
@@ -134,11 +156,48 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                     </li>
                   );
                 })}
-                <li className="pt-1 text-xs text-muted">{t("product.offerApply")}</li>
+                {localOffers.length > 0 && <li className="pt-1 text-xs text-muted">{t("product.offerApply")}</li>}
+                {autoOffers.length > 0 && <li className={`text-xs text-muted ${localOffers.length ? "" : "pt-1"}`}>{t("product.autoApply")}</li>}
               </ul>
             )}
 
+            {grouped ? (
+              <div id="buy-box" className="space-y-4 border-t border-ink/15 pt-8" data-reveal>
+                <p className="eyebrow">{t("product.groupPick")}</p>
+                <ul className="divide-y divide-ink/10 border-y border-ink/10">
+                  {p.parts.map((c) => {
+                    const img = parseImages(c.images)[0];
+                    return (
+                      <li key={c.id} className="grid grid-cols-[64px_1fr] gap-4 py-4">
+                        <Link href={`/product/${c.slug}`} className="block h-20 overflow-hidden bg-sand"><ProductImage src={img} name={c.name} seed={c.slug} className="h-full w-full" /></Link>
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <Link href={`/product/${c.slug}`} className="font-display text-xl leading-tight hover:text-maroon">{c.name}</Link>
+                            <Money inr={c.price} className="font-mono text-sm" />
+                          </div>
+                          <AddToCart product={{ productId: c.id, slug: c.slug, name: c.name, price: c.price, image: img, maxStock: c.stock }} />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : (
             <div id="buy-box" className="space-y-4 border-t border-ink/15 pt-8" data-reveal>
+              {bundle && p.parts.length > 0 && (
+                <div className="space-y-3 bg-paper p-4">
+                  <p className="eyebrow">{t("product.includes")}</p>
+                  <ul className="space-y-1.5 text-sm">
+                    {p.parts.map((c) => (
+                      <li key={c.id} className="flex justify-between gap-3">
+                        <span>{c.quantity > 1 && <span className="font-mono text-muted">{c.quantity} × </span>}{c.active ? <Link href={`/product/${c.slug}`} className="link-line">{c.name}</Link> : c.name}</span>
+                        <Money inr={c.price * c.quantity} className="shrink-0 font-mono text-muted" />
+                      </li>
+                    ))}
+                  </ul>
+                  {worth > p.price && <p className="border-t border-ink/10 pt-2 text-sm text-teal">{sepBefore}<Money inr={worth} className="font-mono line-through" />{sepAfter}</p>}
+                </div>
+              )}
               <p className={`flex items-center gap-2.5 text-sm ${p.stock > 0 ? (p.stock <= 3 ? "text-rose" : "text-teal") : "text-muted"}`}>
                 <span className={`h-1.5 w-1.5 rounded-full bg-current ${p.stock > 0 ? "animate-pulse" : ""}`} aria-hidden />
                 {p.stock <= 0 ? t("card.sold") : p.stock <= 3 ? t("product.left", { n: p.stock }) : t("product.inStock")}
@@ -148,6 +207,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                 product={{ productId: p.id, slug: p.slug, name: p.name, price: p.price, image: images[0], maxStock: p.stock }}
               />
             </div>
+            )}
 
             {specs.length > 0 && (
               <dl className="grid grid-cols-2 border-t border-ink/15" data-reveal>
@@ -179,10 +239,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         </div>
       </div>
 
-      <StickyBuyBar
-        watch="buy-box"
-        product={{ productId: p.id, slug: p.slug, name: p.name, price: p.price, image: images[0], maxStock: p.stock }}
-      />
+      {!grouped && (
+        <StickyBuyBar
+          watch="buy-box"
+          product={{ productId: p.id, slug: p.slug, name: p.name, price: p.price, image: images[0], maxStock: p.stock }}
+        />
+      )}
 
       {related.length > 0 && (
         <section className="mt-32">

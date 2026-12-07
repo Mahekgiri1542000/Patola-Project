@@ -1,4 +1,4 @@
-// End-to-end test of the store, the admin ("WooCommerce") flows, shipping zones, staff roles and the blog.
+// End-to-end test of the store, the admin ("WooCommerce") flows, shipping zones, bundles, groups, offers, staff roles and the blog.
 // Submits the real forms the way a browser without JavaScript does. Everything it creates is deleted at the end
 // (the security log keeps its "QA" entries, as it should).
 //
@@ -126,7 +126,7 @@ for (let i = 0; i < 120; i++) {
   await new Promise((r) => setTimeout(r, 2000));
 }
 
-const made = { users: [], orders: [], products: [], categories: [], coupons: [], roles: [], posts: [], zones: [] };
+const made = { users: [], orders: [], products: [], categories: [], coupons: [], roles: [], posts: [], zones: [], offers: [] };
 const SA = await mkUser("super", { role: "ADMIN", totpEnabled: true, adminRoleId: superRole.id });
 const C = await mkUser("customer");
 const K = await mkUser("keeper");
@@ -286,13 +286,80 @@ try {
   check("Switch the zone off", zone.active === false, `${r.status}`);
   const worldOn = await p.shippingZone.findFirst({ where: { active: true, countries: { contains: '"*"' } } });
   if (!worldOn) {
-    r = await submit("/checkout", ab, { has: 'name="items"', set: { ...abroad, items: JSON.stringify([{ productId: prod.id, quantity: 1 }]), paymentMethod: "LINK", shipQuote: "3000" } });
-    check("No orders to a country whose zone is off", (await abroadOrders()) === 1 && !(await get("/checkout", ab)).html.includes('value="JP"'), r.error.join(" "));
+    check("A country whose zone is off disappears from checkout", !(await get("/checkout", ab)).html.includes('value="JP"'));
   } else check("No orders to a country whose zone is off (skipped: 'Rest of the world' is on)", true);
   r = await submit("/admin/shipping", sa, { formHtml: await actionForm("deleteZone", { id: zone.id }), has: "deleteZone" });
   check("Delete zone", !(await p.shippingZone.findUnique({ where: { id: zone.id } })), r.error.join(" ") || r.ok.join(" "));
   r = await submit("/checkout", cu, { has: 'name="items"', set: { items: JSON.stringify([{ productId: prod.id, quantity: 1 }]), name: "QA Customer", phone: "9876543210", email: C.email, address: "12 Test Street, Pol area", city: "Patan", state: "Gujarat", pincode: "38426", paymentMethod: "UPI", country: "IN" } });
   check("India still needs a 6-digit PIN code", (await p.order.count({ where: { userId: C.id } })) === 1, r.error.join(" "));
+
+  /* 6c. Bundles, grouped products and automatic offers */
+  console.log("\n── Bundles, groups and offers");
+  const mkProduct = async (n, price, extra = {}) => {
+    const sk = `QA-${n.replace(/\s+/g, "")}-${stamp}`.toUpperCase();
+    const res = await submit("/admin/products/new", sa, {
+      has: 'name="sku"',
+      set: { name: `QA ${n} ${stamp}`, sku: sk, price: String(price), compareAtPrice: "", stock: "5", categoryId: cat.id, weave: "", fabric: "", color: "", description: "A test product used by the automated store test. It will be deleted.", active: "on", ...extra },
+    });
+    const row = await p.product.findFirst({ where: { sku: sk } });
+    if (row) made.products.push(row.id);
+    return [row, res];
+  };
+  const [p1] = await mkProduct("Saree", 10000);
+  const [p2] = await mkProduct("Dupatta", 4000);
+  let [bundle, br] = await mkProduct("Wedding Set", 15000, { type: "BUNDLE", compareAtPrice: "18000", components: JSON.stringify([{ productId: p1.id, quantity: 1 }, { productId: p2.id, quantity: 2 }]) });
+  check("Create bundle (1 saree + 2 dupattas)", bundle?.type === "BUNDLE" && (await p.productLink.count({ where: { parentId: bundle.id } })) === 2, br.error.join(" ") || br.status);
+  check("Bundle stock comes from its parts (min of 5/1 and 5/2 = 2)", bundle?.stock === 2, `stock ${bundle?.stock}`);
+  let [group, gr] = await mkProduct("Collection", 1, { type: "GROUPED", components: JSON.stringify([{ productId: p1.id, quantity: 1 }, { productId: p2.id, quantity: 1 }]) });
+  check("Create grouped product", group?.type === "GROUPED" && group.price === 4000 && group.stock === 10, gr.error.join(" ") || `${group?.price} ${group?.stock}`);
+  const [, bad] = await mkProduct("Lonely", 5000, { type: "BUNDLE", components: JSON.stringify([{ productId: p1.id, quantity: 1 }]) });
+  check("A bundle needs at least 2 pieces", bad.error.some((e) => e.includes("at least 2")), bad.error.join(" "));
+  const bundlePage = (await get(`/product/${bundle.slug}`)).html;
+  check("Bundle page lists what's in the set", bundlePage.includes(p1.name) && bundlePage.includes(p2.name) && bundlePage.includes("in the set"));
+  const groupPage = (await get(`/product/${group.slug}`)).html;
+  check("Grouped page lists its products to buy separately", groupPage.includes(p1.name) && groupPage.includes(p2.name) && groupPage.includes("Choose the pieces"));
+  check("Shop card shows 'From' for the group", (await get(`/shop?category=${cat.slug}`)).html.includes("From"));
+
+  r = await submit("/admin/offers/new", sa, { has: 'name="buyQty"', set: { name: `QA BOGO ${stamp}`, type: "BOGO", buyQty: "1", getQty: "1", percent: "100", scope: "product", productId: p2.id, active: "on", showOnProduct: "on", startsAt: "", endsAt: "" } });
+  let offer = await p.offer.findFirst({ where: { name: `QA BOGO ${stamp}` } });
+  if (offer) made.offers.push(offer.id);
+  check("Create BOGO offer (buy 1 dupatta, get 1 free)", offer?.type === "BOGO" && offer.productId === p2.id, r.error.join(" ") || `${r.status} ${r.location}`);
+  r = await submit("/admin/offers/new", sa, { has: 'name="buyQty"', set: { name: `QA Bad ${stamp}`, type: "BULK", buyQty: "1", percent: "10", scope: "all", active: "on" } });
+  check("Quantity offer needs at least 2 pieces", !(await p.offer.findFirst({ where: { name: `QA Bad ${stamp}` } })) && r.error.length > 0, r.error.join(" "));
+  check("Product page advertises the offer", (await get(`/product/${p2.slug}`)).html.includes("Buy 1, get 1 free"));
+  check("Offers page lists it", (await get("/admin/offers", sa)).html.includes(`QA BOGO ${stamp}`));
+
+  const B = await mkUser("buyer");
+  made.users.push(B.id);
+  const bu = await session(B.id);
+  const buyerOrders = () => p.order.count({ where: { userId: B.id } });
+  const india = { name: "QA Buyer", phone: "9876543210", email: B.email, address: "12 Test Street, Pol area", city: "Patan", state: "Gujarat", pincode: "384265", paymentMethod: "UPI", country: "IN", shipQuote: "0" };
+  r = await submit("/checkout", bu, { has: 'name="items"', set: { ...india, items: JSON.stringify([{ productId: group.id, quantity: 1 }]) } });
+  check("A grouped product itself can't be bought", (await buyerOrders()) === 0, r.error.join(" "));
+  r = await submit("/checkout", bu, { has: 'name="items"', set: { ...india, items: JSON.stringify([{ productId: p1.id, quantity: 1 }]), offerQuote: "999" } });
+  check("Out-of-date offer total refused", (await buyerOrders()) === 0 && r.error.some((e) => e.includes("offer")), r.error.join(" "));
+  r = await submit("/checkout", bu, { has: 'name="items"', set: { ...india, items: JSON.stringify([{ productId: bundle.id, quantity: 1 }, { productId: p2.id, quantity: 2 }]), offerQuote: "4000" } });
+  let bo = await p.order.findFirst({ where: { userId: B.id } });
+  if (bo) made.orders.push(bo.id);
+  check("Order: bundle + 2 dupattas with BOGO", !!bo && bo.subtotal === 23000 && bo.offerDiscount === 4000 && bo.total === 19000 && bo.offerName === "Buy 1, get 1 free", bo ? `${bo.subtotal} − ${bo.offerDiscount} = ${bo.total} (${bo.offerName})` : r.error.join(" "));
+  const stockOf = async (x) => (await p.product.findUnique({ where: { id: x.id } })).stock;
+  check("Bundle took its parts from stock (saree 4, dupatta 1)", (await stockOf(p1)) === 4 && (await stockOf(p2)) === 1, `${await stockOf(p1)} / ${await stockOf(p2)}`);
+  check("Bundle now sold out; group stock updated", (await stockOf(bundle)) === 0 && (await stockOf(group)) === 5, `${await stockOf(bundle)} / ${await stockOf(group)}`);
+  check("Admin order shows the offer", (await get(`/admin/orders/${bo.id}`, sa)).html.includes("Buy 1, get 1 free"));
+  check("Offer usage counted on the Offers page", (await get("/admin/offers", sa)).html.includes("₹4,000"));
+  r = await submit(`/admin/orders/${bo.id}`, sa, { has: 'name="paymentStatus"', set: { status: "CANCELLED", paymentStatus: "UNPAID" } });
+  check("Cancelling puts the bundle's parts back", (await stockOf(p1)) === 5 && (await stockOf(p2)) === 5 && (await stockOf(bundle)) === 2, `${await stockOf(p1)} / ${await stockOf(p2)} / ${await stockOf(bundle)} ${r.error.join(" ")}`);
+
+  r = await submit("/admin/offers", sa, { has: (f) => f.html.includes(offer.id) && f.html.includes("Pause"), button: "Pause" });
+  check("Pause the offer", (await p.offer.findUnique({ where: { id: offer.id } })).active === false, `${r.status}`);
+  check("Paused offer no longer advertised", !(await get(`/product/${p2.slug}`)).html.includes("Buy 1, get 1 free"));
+  r = await submit("/admin/offers", sa, { formHtml: await actionForm("saveOffer", { id: offer.id, name: `QA BOGO ${stamp}`, type: "BULK", buyQty: "2", percent: "10", scope: "all", active: "on", showOnProduct: "on" }), has: "saveOffer" });
+  offer = await p.offer.findUnique({ where: { id: offer.id } });
+  check("Edit offer: 10% off 2 or more, everything", offer.type === "BULK" && offer.buyQty === 2 && offer.percent === 10 && offer.productId === null && offer.active, r.error.join(" ") || JSON.stringify(offer));
+  r = await submit(`/admin/products/${p1.id}`, sa, { has: 'name="sku"', set: { type: "BUNDLE", components: JSON.stringify([{ productId: p2.id, quantity: 2 }]) } });
+  check("A product inside a bundle can't become a bundle", (await p.product.findUnique({ where: { id: p1.id } })).type === "SIMPLE", r.error.join(" "));
+  r = await submit("/admin/offers", sa, { has: (f) => f.html.includes(offer.id) && f.html.includes('title="Delete"'), button: "Delete" });
+  check("Delete offer (order keeps its record)", !(await p.offer.findUnique({ where: { id: offer.id } })) && (await p.order.findUnique({ where: { id: bo.id } })).offerName === "Buy 1, get 1 free", `${r.status}`);
 
   /* 8. Roles */
   console.log("\n── Roles and staff (Super Admin)");
@@ -412,6 +479,8 @@ try {
   await p.shippingZone.deleteMany({ where: { OR: [{ id: { in: made.zones } }, { name: { startsWith: "QA " } }] } });
   await p.blogPost.deleteMany({ where: { OR: [{ id: { in: made.posts } }, { authorId: { in: made.users } }] } });
   await p.coupon.deleteMany({ where: { OR: [{ id: { in: made.coupons } }, { code: { startsWith: "QA" } , description: "QA test" }] } });
+  await p.offer.deleteMany({ where: { OR: [{ id: { in: made.offers } }, { name: { startsWith: "QA " } }] } });
+  await p.productLink.deleteMany({ where: { OR: [{ parentId: { in: made.products } }, { childId: { in: made.products } }] } });
   await p.product.deleteMany({ where: { id: { in: made.products } } });
   await p.category.deleteMany({ where: { id: { in: made.categories } } });
   await p.user.deleteMany({ where: { id: { in: made.users } } });

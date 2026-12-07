@@ -80,6 +80,12 @@ export const productSchema = z.object({
   images: z.array(imageUrl).max(8),
 });
 
+/** A bundle's parts or a group's products, as sent by the product form. */
+export const componentsSchema = z
+  .array(z.object({ productId: z.string().cuid(), quantity: z.coerce.number().int().min(1).max(20) }))
+  .max(20)
+  .refine((a) => new Set(a.map((c) => c.productId)).size === a.length, "Each product once");
+
 export const categorySchema = z.object({
   id: z.string().cuid().optional(),
   name: z.string().trim().min(2).max(60),
@@ -129,6 +135,30 @@ export const couponSchema = z
   .refine((c) => c.type !== "PERCENT" || c.value <= 90, { message: "A percentage coupon can be at most 90%", path: ["value"] })
   .refine((c) => c.type !== "FIXED" || c.value <= 1_000_000, { message: "Amount too large", path: ["value"] })
   .refine((c) => !c.startsAt || !c.endsAt || c.endsAt > c.startsAt, { message: "End date must be after the start date", path: ["endsAt"] });
+
+export const offerSchema = z
+  .object({
+    id: z.string().cuid().optional(),
+    name: z.string().trim().min(2, "Give the offer a name").max(60),
+    type: z.enum(["BOGO", "BULK", "CART"]),
+    buyQty: z.coerce.number().int().min(1).max(20).default(1),
+    getQty: z.coerce.number().int().min(1).max(20).default(1),
+    percent: z.coerce.number().int().min(1, "At least 1%").max(100).default(100),
+    amountOff: z.coerce.number().int().min(1).max(1_000_000).optional(),
+    minSubtotal: z.coerce.number().int().min(0).max(10_000_000).default(0),
+    scope: z.enum(["all", "category", "product"]).default("all"),
+    categoryId: z.string().cuid().optional(),
+    productId: z.string().cuid().optional(),
+    startsAt: optDate,
+    endsAt: optDate,
+    showOnProduct: z.boolean(),
+    active: z.boolean(),
+  })
+  .refine((o) => o.type === "BOGO" || (o.type === "CART" && o.amountOff) || o.percent <= 90, { message: "At most 90% off", path: ["percent"] })
+  .refine((o) => o.type !== "BULK" || o.buyQty >= 2, { message: "A quantity offer needs at least 2 pieces", path: ["buyQty"] })
+  .refine((o) => o.scope !== "category" || o.categoryId, { message: "Choose the category", path: ["categoryId"] })
+  .refine((o) => o.scope !== "product" || o.productId, { message: "Choose the product", path: ["productId"] })
+  .refine((o) => !o.startsAt || !o.endsAt || o.endsAt > o.startsAt, { message: "End date must be after the start date", path: ["endsAt"] });
 
 export const shipmentSchema = z.object({
   id: z.string().cuid(),

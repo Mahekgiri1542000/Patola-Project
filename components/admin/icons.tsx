@@ -26,6 +26,7 @@ const P = {
   sound: <><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /></>,
   mute: <><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="m16 9 5 6M21 9l-5 6" /></>,
   check: <path d="m5 12 5 5 9-10" />,
+  offers: <><path d="M20 12v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-8" /><path d="M2.5 7.5h19v4.5h-19z" /><path d="M12 7.5V21" /><path d="M12 7.5C10.5 4 7 3.5 7 5.5S9.5 7.5 12 7.5Zm0 0c1.5-3.5 5-4 5-2s-2.5 2-5 2Z" /></>,
   shipping: <><path d="M3 6h11v10H3z" /><path d="M14 9h4l3 3.5V16h-7" /><circle cx="7" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></>,
   blog: <><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" /><path d="m13.5 6.5 4 4" /><path d="M14 20h6" /></>,
   staff: <><circle cx="12" cy="7.5" r="3.5" /><path d="M5 20.5a7 7 0 0 1 14 0" /><path d="m15.5 14.5 1.5 1.5 3-3" /></>,

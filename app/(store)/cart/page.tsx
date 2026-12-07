@@ -4,10 +4,23 @@ import Link from "next/link";
 import { useCart } from "@/components/cart/CartProvider";
 import { ProductImage } from "@/components/PatolaArt";
 import { usePrefs } from "@/components/prefs/PrefsProvider";
+import { useEffect, useState } from "react";
+import { quoteOffers, type OfferQuote } from "../checkout/actions";
 
 export default function CartPage() {
   const { items, subtotal, setQty, remove, ready } = useCart();
   const { t, money, cur } = usePrefs();
+  // Automatic offer (BOGO, quantity, spend & save) for this bag, from the server.
+  const [offer, setOffer] = useState<OfferQuote | null>(null);
+  const bagKey = JSON.stringify(items.map((i) => [i.productId, i.quantity]));
+  useEffect(() => {
+    if (!ready || !items.length) return setOffer(null);
+    let live = true;
+    quoteOffers(items.map((i) => ({ productId: i.productId, quantity: i.quantity }))).then((q) => live && setOffer(q)).catch(() => {});
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bagKey, ready]);
+  const offerOff = offer ? Math.min(offer.discount, subtotal) : 0;
 
   if (!ready) return <div className="mx-auto min-h-[50vh] max-w-6xl px-5 py-20" />;
 
@@ -65,11 +78,14 @@ export default function CartPage() {
           <h2 className="text-3xl">{t("cart.summary")}</h2>
           <div className="space-y-3 border-t border-ink/15 pt-5 text-sm">
             <div className="flex justify-between"><span className="text-muted">{t("bag.subtotal")}</span><span className="font-mono">{money(subtotal)}</span></div>
+            {offerOff > 0 && (
+              <div className="flex justify-between gap-3"><span className="text-muted">{t("checkout.offerLine", { name: offer?.label ?? "" })}</span><span className="shrink-0 font-mono text-teal">−{money(offerOff)}</span></div>
+            )}
             <div className="flex justify-between"><span className="text-muted">{t("cart.shipping")}</span><span className="text-right text-xs text-muted">{t("cart.shipCalc")}</span></div>
           </div>
           <div className="flex items-baseline justify-between border-t border-ink/15 pt-5">
             <span className="text-lg">{t("cart.total")}</span>
-            <span className="font-mono text-xl">{money(subtotal)}</span>
+            <span className="font-mono text-xl">{money(subtotal - offerOff)}</span>
           </div>
           <Link href="/checkout" className="btn btn-primary w-full">{t("cart.checkout")}</Link>
           <p className="text-center text-xs text-muted">

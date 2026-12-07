@@ -58,6 +58,7 @@ export async function adminAlert(type: string, title: string, body: string, href
 type OrderForEmail = {
   orderNumber: string; name: string; address: string; city: string; state: string; pincode: string; country: string;
   subtotal: number; discount: number; shipping: number; total: number; paymentMethod: string; couponCode: string | null;
+  offerDiscount: number; offerName: string | null;
   courier: string | null; trackingNumber: string | null;
   items: { name: string; quantity: number; price: number }[];
 };
@@ -84,6 +85,7 @@ function renderEmail(o: {
         ${row(t("msg.orderNo"), ord.orderNumber)}
         ${items}
         ${o.showItems ? row(t("msg.subtotal"), formatINR(ord.subtotal)) : ""}
+        ${o.showItems && ord.offerDiscount > 0 ? row(`${t("msg.offer")}${ord.offerName ? ` (${ord.offerName})` : ""}`, `−${formatINR(ord.offerDiscount)}`) : ""}
         ${o.showItems && ord.discount > 0 ? row(`${t("msg.discount")}${ord.couponCode ? ` (${ord.couponCode})` : ""}`, `−${formatINR(ord.discount)}`) : ""}
         ${o.showItems ? row(t("msg.shipping"), ord.shipping ? formatINR(ord.shipping) : t("msg.free")) : ""}
         ${row(t("msg.total"), formatINR(ord.total), true)}

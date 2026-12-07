@@ -10,6 +10,7 @@ import { returnRequestSchema } from "@/lib/validators";
 import { getT } from "@/lib/prefs";
 import { after } from "next/server";
 import { notifyOrder, notifyReturn } from "@/lib/notify";
+import { returnStock } from "@/lib/bundles";
 
 export type ReturnState = { error?: string; ok?: string } | undefined;
 
@@ -41,7 +42,7 @@ export async function requestReturn(_: ReturnState, fd: FormData): Promise<Retur
       const res = await tx.order.updateMany({ where: { id: order.id, status: { in: ["PENDING", "CONFIRMED"] } }, data: { status: "CANCELLED" } });
       if (res.count === 0) throw new Error("not-cancellable");
       for (const i of order.items) {
-        if (i.productId) await tx.product.update({ where: { id: i.productId }, data: { stock: { increment: i.quantity } } });
+        if (i.productId) await returnStock(tx, i.productId, i.quantity);
       }
       if (order.couponId) await tx.coupon.updateMany({ where: { id: order.couponId, usedCount: { gt: 0 } }, data: { usedCount: { decrement: 1 } } });
       // Only prepaid orders need money back.

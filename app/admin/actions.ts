@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit";
 import { requirePermission } from "@/lib/auth";
 import { slugify } from "@/lib/format";
 import { recordShipmentEvent } from "@/lib/shipping";
+import { returnStock, syncParents } from "@/lib/bundles";
 import { after } from "next/server";
 import { notifyOrder, notifyReturn, type OrderEvent, type ReturnEvent } from "@/lib/notify";
 import {
@@ -16,6 +17,7 @@ import {
   formToObject,
   orderUpdateSchema,
   productSchema,
+  componentsSchema,
   returnUpdateSchema,
   shipmentEventSchema,
   shipmentSchema,
@@ -41,6 +43,11 @@ export async function saveProduct(_: AdminFormState, fd: FormData): Promise<Admi
     images = JSON.parse(raw.images ?? "[]");
   } catch {}
 
+  // Bundles and groups take their stock (and a group its price) from their products.
+  const type = ["BUNDLE", "GROUPED"].includes(String(raw.type)) ? String(raw.type) : "SIMPLE";
+  if (type !== "SIMPLE") raw.stock = "0";
+  if (type === "GROUPED") raw.price ||= "1";
+
   const parsed = productSchema.safeParse({
     ...raw,
     featured: fd.get("featured") === "on",
@@ -52,21 +59,45 @@ export async function saveProduct(_: AdminFormState, fd: FormData): Promise<Admi
     return { error: `${i.path.join(".") || "Form"}: ${i.message}` };
   }
   const { id, slug, images: imgs, compareAtPrice, ...data } = parsed.data;
+
+  // The bundle's parts / the group's products.
+  let parts: { productId: string; quantity: number }[] = [];
+  if (type !== "SIMPLE") {
+    const p = componentsSchema.safeParse((() => { try { return JSON.parse(raw.components ?? "[]"); } catch { return null; } })());
+    if (!p.success) return { error: "Choose the products again: the list couldn't be read." };
+    parts = p.data.filter((c) => c.productId !== id).map((c) => ({ ...c, quantity: type === "GROUPED" ? 1 : c.quantity }));
+    const pieces = parts.reduce((n, c) => n + c.quantity, 0);
+    if (type === "BUNDLE" && pieces < 2) return { error: "A bundle needs at least 2 pieces: add products or raise a quantity." };
+    if (type === "GROUPED" && parts.length < 2) return { error: "A grouped product needs at least 2 products." };
+    const found = await prisma.product.findMany({ where: { id: { in: parts.map((c) => c.productId) } }, select: { id: true, type: true, name: true } });
+    if (found.length !== parts.length) return { error: "One of the chosen products no longer exists." };
+    const nested = found.find((f) => f.type !== "SIMPLE");
+    if (nested) return { error: `“${nested.name}” is itself a bundle or group; choose single products only.` };
+  }
+  if (id && type !== "SIMPLE") {
+    const usedIn = await prisma.productLink.findFirst({ where: { childId: id }, include: { parent: { select: { name: true } } } });
+    if (usedIn) return { error: `This product is part of “${usedIn.parent.name}”, so it must stay a single product.` };
+  }
+
   const record = {
     ...data,
+    type,
     slug: slug || slugify(data.name),
     compareAtPrice: compareAtPrice || null,
     images: JSON.stringify(imgs),
   };
 
   try {
-    if (id) {
-      await prisma.product.update({ where: { id }, data: record });
-      await audit("product.updated", { userId: admin.id, detail: `${record.sku} ${record.name}` });
-    } else {
-      await prisma.product.create({ data: record });
-      await audit("product.created", { userId: admin.id, detail: `${record.sku} ${record.name}` });
-    }
+    await prisma.$transaction(async (tx) => {
+      const saved = id ? await tx.product.update({ where: { id }, data: record }) : await tx.product.create({ data: record });
+      await tx.productLink.deleteMany({ where: { parentId: saved.id } });
+      if (parts.length) {
+        await tx.productLink.createMany({ data: parts.map((c, i) => ({ parentId: saved.id, childId: c.productId, quantity: c.quantity, sortOrder: i })) });
+      }
+      await syncParents(tx, [saved.id]);
+    });
+    const kind = type === "SIMPLE" ? "" : ` [${type.toLowerCase()}: ${parts.map((c) => `${c.quantity}×${c.productId}`).join(" ")}]`;
+    await audit(id ? "product.updated" : "product.created", { userId: admin.id, detail: `${record.sku} ${record.name}${kind}` });
   } catch (e) {
     return { error: uniqueError(e) ?? "Could not save the product." };
   }
@@ -82,9 +113,12 @@ export async function deleteProduct(fd: FormData) {
   if (p._count.orderItems > 0) {
     // Keep sales history intact: hide instead of deleting.
     await prisma.product.update({ where: { id }, data: { active: false } });
+    await syncParents(prisma, [id]);
     await audit("product.archived", { userId: admin.id, detail: p.sku });
   } else {
+    const parents = await prisma.productLink.findMany({ where: { childId: id }, select: { parentId: true } });
     await prisma.product.delete({ where: { id } });
+    await syncParents(prisma, parents.map((l) => l.parentId));
     await audit("product.deleted", { userId: admin.id, detail: p.sku });
   }
   revalidatePath("/", "layout");
@@ -95,7 +129,10 @@ export async function quickStock(fd: FormData) {
   const id = String(fd.get("id") || "");
   const stock = Number(fd.get("stock"));
   if (!Number.isInteger(stock) || stock < 0 || stock > 100_000) return;
-  await prisma.product.update({ where: { id }, data: { stock } });
+  // A bundle's or group's stock comes from its products, so it can't be set by hand.
+  const res = await prisma.product.updateMany({ where: { id, type: "SIMPLE" }, data: { stock } });
+  if (!res.count) return;
+  await syncParents(prisma, [id]);
   await audit("product.stock", { userId: admin.id, detail: `${id} → ${stock}` });
   revalidatePath("/admin/products");
 }
@@ -145,7 +182,7 @@ export async function updateOrder(_: AdminFormState, fd: FormData): Promise<Admi
     const delta = status === "CANCELLED" && order.status !== "CANCELLED" ? 1 : order.status === "CANCELLED" && status !== "CANCELLED" ? -1 : 0;
     if (delta !== 0) {
       for (const i of order.items) {
-        if (i.productId) await tx.product.update({ where: { id: i.productId }, data: { stock: { increment: delta * i.quantity } } });
+        if (i.productId) await returnStock(tx, i.productId, delta * i.quantity);
       }
       // A cancelled order gives its coupon use back.
       if (order.couponId) {
@@ -306,7 +343,7 @@ export async function updateReturn(_: AdminFormState, fd: FormData): Promise<Adm
     // (Cancellations were restocked when the order was cancelled.)
     if (restock && rr.type === "RETURN" && !rr.restocked && ["RECEIVED", "REFUNDED"].includes(status)) {
       for (const i of rr.order.items) {
-        if (i.productId) await tx.product.update({ where: { id: i.productId }, data: { stock: { increment: i.quantity } } });
+        if (i.productId) await returnStock(tx, i.productId, i.quantity);
       }
       restocked = true;
     }

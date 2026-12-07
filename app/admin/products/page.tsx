@@ -61,18 +61,25 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
                     <div className="h-14 w-11 shrink-0 overflow-hidden rounded bg-sand"><ProductImage src={parseImages(p.images)[0]} name={p.name} seed={p.slug} className="h-full w-full" /></div>
                     <div>
                       <Link href={`/admin/products/${p.id}`} className="font-medium hover:text-maroon">{p.name}</Link>
-                      <p className="text-xs text-muted">{p.sku} · {p._count.orderItems} orders</p>
+                      <p className="text-xs text-muted">
+                        {p.type !== "SIMPLE" && <span className="mr-1 rounded bg-teal-soft px-1.5 py-0.5 text-[10px] font-semibold text-teal uppercase">{p.type === "BUNDLE" ? "Bundle" : "Group"}</span>}
+                        {p.sku} · {p._count.orderItems} orders
+                      </p>
                     </div>
                   </div>
                 </td>
                 <td className="p-3">{p.category.name}</td>
-                <td className="p-3 text-right tabular-nums">{formatINR(p.price)}</td>
+                <td className="p-3 text-right tabular-nums">{p.type === "GROUPED" && "from "}{formatINR(p.price)}</td>
                 <td className="p-3">
+                  {p.type !== "SIMPLE" ? (
+                    <span className="tabular-nums" title="Worked out from its products">{p.stock} <span className="text-xs text-muted">{p.type === "BUNDLE" ? "sets" : "in total"}</span></span>
+                  ) : (
                   <form action={quickStock} className="flex items-center gap-1">
                     <input type="hidden" name="id" value={p.id} />
                     <input name="stock" type="number" min={0} defaultValue={p.stock} aria-label={`Stock for ${p.name}`} className={`w-16 rounded border px-2 py-1 ${p.stock <= 3 ? "border-[#e0a526] bg-marigold-soft" : "border-line"}`} />
                     <button className="text-xs text-teal underline">Set</button>
                   </form>
+                  )}
                 </td>
                 <td className="p-3">
                   <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${p.active ? "bg-teal-soft text-teal" : "bg-sand text-muted"}`}>{p.active ? "Live" : "Hidden"}</span>
