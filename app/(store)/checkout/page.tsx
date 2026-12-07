@@ -5,6 +5,7 @@ import { formatINR } from "@/lib/format";
 import { getPrefs, getT, localizeCoupons } from "@/lib/prefs";
 import { countryName, shippableCountries } from "@/lib/shipping-rates";
 import { activeZones } from "@/lib/shipping-zones";
+import { publicPayConfig } from "@/lib/payment-gateways";
 import type { T } from "@/lib/i18n";
 import { otpMode, verifiedPhones } from "@/lib/otp";
 import { CheckoutForm } from "./CheckoutForm";
@@ -39,11 +40,12 @@ export default async function CheckoutPage() {
     take: 3,
   });
   // Destinations come from the shipping zones that are switched on (Admin → Shipping).
-  const [zones, { lang, cur }, last, hdrs] = await Promise.all([
+  const [zones, { lang, cur }, last, hdrs, payments] = await Promise.all([
     activeZones(),
     getPrefs(),
     prisma.order.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, select: { country: true } }),
     headers(),
+    publicPayConfig(),
   ]);
   const codes = shippableCountries(zones);
   const countries = codes.map((c) => ({ code: c, name: countryName(c, lang) }));
@@ -57,6 +59,7 @@ export default async function CheckoutPage() {
         defaults={{ name: user.name, email: user.email, phone: user.phone ?? "" }}
         otp={{ mode: otpMode(), verified: await verifiedPhones(user.id) }}
         shipping={{ zones, countries, country }}
+        payments={payments}
         offers={(await localizeCoupons(offers)).map((c) => ({ code: c.code, label: c.description || couponLabel(c, t) }))}
       />
     </div>

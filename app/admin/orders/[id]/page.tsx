@@ -9,6 +9,7 @@ import { ReturnUpdateForm } from "@/components/admin/ReturnUpdateForm";
 import { deleteShipmentEvent } from "../../actions";
 import { requirePermission } from "@/lib/auth";
 import { countryName } from "@/lib/shipping-rates";
+import { PAY_LABEL } from "@/lib/payments";
 
 export const metadata = { title: "Order" };
 
@@ -141,7 +142,16 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
             <h2 className="mb-2 font-display text-lg text-maroon">Ship to</h2>
             <p className="whitespace-pre-line">{order.address}<br />{order.city}{order.state && `, ${order.state}`} {order.pincode}<br /><span className="font-medium">{countryName(order.country)}</span></p>
             {order.shippingZone && <p className="mt-2 text-muted">Shipping zone: {order.shippingZone}</p>}
-            <p className="mt-1 text-muted">Payment: {order.paymentMethod === "COD" ? "Cash on delivery" : order.paymentMethod === "LINK" ? "Payment link" : "UPI / bank transfer"}</p>
+            <p className="mt-1 text-muted">Payment: {PAY_LABEL[order.paymentMethod] ?? order.paymentMethod}</p>
+            {order.gatewayPaymentId && (
+              <p className="mt-1 text-xs text-muted">
+                Razorpay payment <span className="font-mono text-ink select-all">{order.gatewayPaymentId}</span>{order.paidAt && <> · paid {formatDateTime(order.paidAt)}</>}
+                {" · "}<a href={`https://dashboard.razorpay.com/app/payments/${encodeURIComponent(order.gatewayPaymentId)}`} target="_blank" rel="noopener noreferrer" className="text-teal underline">open in Razorpay</a> (refunds are issued there)
+              </p>
+            )}
+            {order.paymentMethod === "RAZORPAY" && order.paymentStatus === "UNPAID" && order.status !== "CANCELLED" && (
+              <p className="mt-2 rounded-lg bg-marigold-soft p-2 text-xs text-[#7a5300]">Online payment not completed yet. The customer can pay from their order page; it&apos;s marked paid automatically when Razorpay confirms it. Don&apos;t ship it before then.</p>
+            )}
             {order.paymentMethod === "LINK" && order.paymentStatus === "UNPAID" && (
               <p className="mt-2 rounded-lg bg-marigold-soft p-2 text-xs text-[#7a5300]">International order: send the customer a secure payment link for {formatINR(order.total)} by email, then set Payment to Paid before shipping.</p>
             )}

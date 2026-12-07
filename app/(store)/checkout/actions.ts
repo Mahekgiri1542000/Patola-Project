@@ -7,7 +7,9 @@ import { audit } from "@/lib/audit";
 import { getClientIp, requireUser } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { cartItemsSchema, checkoutSchema, couponCodeSchema } from "@/lib/validators";
-import { methodsFor, shippingFee, zoneFor } from "@/lib/shipping-rates";
+import { shippingFee, zoneFor } from "@/lib/shipping-rates";
+import { methodsFor, methodsWhere } from "@/lib/payments";
+import { publicPayConfig, startPaymentFor, upiPayment, type PayStart } from "@/lib/payment-gateways";
 import { activeZones } from "@/lib/shipping-zones";
 import { bestOffer, offerLabel } from "@/lib/offers";
 import { liveOffers } from "@/lib/offers-db";
@@ -19,7 +21,20 @@ import { issueCheckoutOtp, otpRequired, phoneIsVerified, verifyCheckoutOtp } fro
 import { notifyOrder } from "@/lib/notify";
 import type { T } from "@/lib/i18n";
 
-export type CheckoutState = { error?: string; orderNumber?: string } | undefined;
+export type CheckoutState =
+  | {
+      error?: string;
+      orderNumber?: string;
+      orderId?: string;
+      total?: number;
+      /** Online payment: open Razorpay's window with this. */
+      pay?: PayStart;
+      /** Online payment couldn't be started (the order is saved; it can be paid from the order page). */
+      payError?: string;
+      /** UPI: the shop's details to pay to, with an app link and QR code. */
+      upi?: Awaited<ReturnType<typeof upiPayment>>;
+    }
+  | undefined;
 export type CouponPreview = { ok: true; code: string; discount: number; label: string } | { ok: false; error: string };
 
 const itemsSchema = cartItemsSchema;
@@ -131,7 +146,9 @@ export async function placeOrder(_: CheckoutState, fd: FormData): Promise<Checko
   // (Checked again inside the transaction with the zone used for the charge.)
   const zone = zoneFor(await activeZones(), data.country);
   if (!zone) return { error: t("checkout.errCountry") };
-  if (!methodsFor(zone, data.country).includes(data.paymentMethod)) return { error: t("checkout.errPayment") };
+  // Payment methods switched on in Admin → Payments (the amount limits are checked once the total is known).
+  const payCfg = await publicPayConfig();
+  if (!methodsWhere(payCfg, zone, data.country).includes(data.paymentMethod)) return { error: t("checkout.errPayment") };
 
   // Cash-on-delivery (or every order, per CHECKOUT_OTP) needs a mobile number confirmed by a one-time code.
   // The code goes by Indian SMS, so it applies to Indian numbers only.
@@ -186,6 +203,8 @@ export async function placeOrder(_: CheckoutState, fd: FormData): Promise<Checko
       // The customer agreed to the charge shown on the page; if it has changed since, show them the new one first.
       const shown = fd.get("shipQuote");
       if (shown !== null && Number(shown) !== shipping) throw new StockError(t("checkout.errShipChanged"));
+      const total = subtotal - discount - offerDiscount + shipping;
+      if (!methodsFor(payCfg, liveZone, data.country, total).includes(data.paymentMethod)) throw new StockError(t("checkout.errPayLimit"));
       const d = new Date();
       const orderNumber = `GP${d.getFullYear() % 100}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}-${randomBytes(3).toString("hex").toUpperCase()}`;
 
@@ -214,7 +233,7 @@ export async function placeOrder(_: CheckoutState, fd: FormData): Promise<Checko
           offerDiscount,
           offerId: best?.offer.id ?? null,
           offerName: best ? offerLabel(best.offer, t, formatINR) : null,
-          total: subtotal - discount - offerDiscount + shipping,
+          total,
           items: {
             create: products.map((p) => ({ productId: p.id, name: p.name, sku: p.sku, price: p.price, quantity: qty.get(p.id)! })),
           },
@@ -226,7 +245,14 @@ export async function placeOrder(_: CheckoutState, fd: FormData): Promise<Checko
     if (!user.phone && india) await prisma.user.update({ where: { id: user.id }, data: { phone: data.phone } }).catch(() => null);
     // Emails, SMS and the admin bell go out after the response, so the shopper isn't kept waiting.
     after(() => notifyOrder(order.id, "placed"));
-    return { orderNumber: order.orderNumber };
+    const placed = { orderNumber: order.orderNumber, orderId: order.id, total: order.total };
+    if (order.paymentMethod === "UPI" && payCfg.upi) return { ...placed, upi: await upiPayment(payCfg.upi, order.total, order.orderNumber) };
+    if (order.paymentMethod === "RAZORPAY") {
+      // The order is saved either way; if the gateway can't be reached the customer pays from the order page.
+      const start = await startPaymentFor(order.id, user.id);
+      return "error" in start ? { ...placed, payError: t("checkout.errGateway") } : { ...placed, pay: start };
+    }
+    return placed;
   } catch (e) {
     if (e instanceof StockError) return { error: e.message };
     if (e instanceof CouponError) return { error: couponError(e.message, t) };

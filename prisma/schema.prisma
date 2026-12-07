@@ -121,8 +121,11 @@ model Order {
   shipping       Int
   total          Int
   status         String          @default("PENDING") // PENDING | CONFIRMED | SHIPPED | DELIVERED | CANCELLED
-  paymentMethod  String // COD | UPI
-  paymentStatus  String          @default("UNPAID") // UNPAID | PAID | REFUNDED
+  paymentMethod  String // COD | UPI | LINK | RAZORPAY
+  paymentStatus  String          @default("UNPAID") // UNPAID | PAID | PARTLY_REFUNDED | REFUNDED
+  gatewayOrderId   String? // online gateway's order id (e.g. Razorpay order_...)
+  gatewayPaymentId String? // the gateway's id for the successful payment (e.g. pay_...)
+  paidAt           DateTime? // when an online payment was confirmed
   discount       Int             @default(0) // coupon discount in rupees
   offerDiscount  Int             @default(0) // automatic offer (BOGO, bulk, spend & save) in rupees
   offerId        String?
@@ -146,6 +149,7 @@ model Order {
   @@index([status])
   @@index([trackingNumber])
   @@index([createdAt])
+  @@index([gatewayOrderId])
 }
 
 model OrderItem {
@@ -394,4 +398,21 @@ model Offer {
   endsAt        DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+}
+
+/// How customers can pay, one row per method (COD, UPI, LINK, RAZORPAY). Managed in Admin → Payments.
+/// Secrets are stored encrypted (lib/crypto.ts) and never sent back to the browser.
+model PaymentMethod {
+  key           String   @id // COD | UPI | LINK | RAZORPAY
+  enabled       Boolean  @default(false)
+  minOrder      Int? // offered only when the order total is at least this (rupees)
+  maxOrder      Int? // ... and at most this
+  abroad        Boolean  @default(false) // Razorpay: also offer it for orders outside India (needs international cards on the account)
+  upiId         String? // UPI: the shop's UPI ID (VPA), e.g. shop@okhdfcbank
+  payeeName     String? // UPI: name customers see in their UPI app
+  keyId         String? // Razorpay: key id (rzp_test_... or rzp_live_...), not secret
+  keySecretEnc  String? // Razorpay: key secret, encrypted
+  webhookSecEnc String? // Razorpay: webhook secret, encrypted
+  checkedAt     DateTime? // last successful "Test connection"
+  updatedAt     DateTime @updatedAt
 }

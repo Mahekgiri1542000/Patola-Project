@@ -9,7 +9,10 @@ import { ShipmentTimeline } from "@/components/store/ShipmentTimeline";
 import { LiveRefresh } from "@/components/store/LiveRefresh";
 import { ReturnForm } from "@/components/store/ReturnForm";
 import { getPrefs, getT, localizeOrderItems } from "@/lib/prefs";
-import { countryName, payKey } from "@/lib/shipping-rates";
+import { countryName } from "@/lib/shipping-rates";
+import { payKey } from "@/lib/payments";
+import { publicPayConfig, upiPayment } from "@/lib/payment-gateways";
+import { OnlinePay } from "@/components/store/OnlinePay";
 
 /** Dates in the visitor's language ("hi" → hi-IN). */
 function dateFmt(lang: string, opts: Intl.DateTimeFormatOptions) {
@@ -52,6 +55,11 @@ export default async function CustomerOrderPage({ params }: { params: Promise<{ 
   const canReturn = !openReturn && deadline !== null && deadline > new Date();
   const canCancel = !openReturn && ["PENDING", "CONFIRMED"].includes(order.status);
   const inTransit = order.status === "SHIPPED";
+  // Still to pay: online orders get "Pay now"; UPI orders see the shop's UPI details (if set in Admin → Payments).
+  const unpaid = order.paymentStatus === "UNPAID" && order.status !== "CANCELLED";
+  const payOnline = unpaid && order.paymentMethod === "RAZORPAY";
+  const upiCfg = unpaid && order.paymentMethod === "UPI" ? (await publicPayConfig()).upi : null;
+  const upi = upiCfg ? await upiPayment(upiCfg, order.total, order.orderNumber) : null;
 
   return (
     <div className="mx-auto max-w-[1200px] px-5 pb-12 pt-10 md:px-10">
@@ -132,6 +140,16 @@ export default async function CustomerOrderPage({ params }: { params: Promise<{ 
               {t(`orders.${payKey(order.paymentMethod)}`)}
               <StatusBadge status={order.paymentStatus} label={tr(`orders.pay.${order.paymentStatus}`, order.paymentStatus.toLowerCase())} />
             </p>
+            {payOnline && <div className="mt-4"><OnlinePay orderId={order.id} total={order.total} /></div>}
+            {upi && (
+              <div className="mt-4 space-y-2 text-sm">
+                <p className="text-muted">{t("pay.upiTo", { amt: formatINR(order.total), number: order.orderNumber })}</p>
+                <p className="font-mono break-all select-all">{upi.id}</p>
+                <a href={upi.link} className="btn btn-outline btn-sm sm:hidden">{t("pay.upiApp")}</a>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {upi.qr && <img src={upi.qr} alt="" width={140} height={140} className="hidden border border-line sm:block" />}
+              </div>
+            )}
           </div>
 
           {openReturn && (

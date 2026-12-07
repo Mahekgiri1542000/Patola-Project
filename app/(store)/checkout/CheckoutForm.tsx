@@ -9,7 +9,9 @@ import { usePrefs } from "@/components/prefs/PrefsProvider";
 import { Field, SelectField, TextAreaField } from "@/components/forms/Field";
 import { placeOrder, previewCoupon, quoteOffers, type CheckoutState, type CouponPreview, type OfferQuote } from "./actions";
 import { PhoneVerify } from "./PhoneVerify";
-import { methodsFor, shippingFee, zoneFor, type PayMethod, type Zone } from "@/lib/shipping-rates";
+import { shippingFee, zoneFor, type Zone } from "@/lib/shipping-rates";
+import { methodsFor, type PayConfig, type PayMethod } from "@/lib/payments";
+import { OnlinePay } from "@/components/store/OnlinePay";
 
 type Offer = { code: string; label: string };
 type Applied = Extract<CouponPreview, { ok: true }>;
@@ -138,11 +140,33 @@ function Section({ n, title, children }: { n: string; title: string; children: R
   );
 }
 
-export function CheckoutForm({ defaults, offers, otp, shipping }: {
+/** After ordering with UPI: the shop's UPI ID, a link that opens the customer's UPI app, and a QR code. */
+function UpiDetails({ upi, total, orderNumber }: { upi: NonNullable<NonNullable<CheckoutState>["upi"]>; total: number; orderNumber: string }) {
+  const { t } = usePrefs();
+  return (
+    <div className="space-y-3 border border-line p-5">
+      <p className="eyebrow">{t("pay.upiTitle")}</p>
+      <p className="text-sm text-muted">{t("pay.upiTo", { amt: formatINR(total), number: orderNumber })}</p>
+      <p className="font-mono text-lg break-all select-all">{upi.id}</p>
+      <a href={upi.link} className="btn btn-primary sm:hidden">{t("pay.upiApp")}</a>
+      {upi.qr && (
+        <div className="hidden sm:block">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={upi.qr} alt="" width={160} height={160} className="border border-line" />
+          <p className="mt-1 text-xs text-muted">{t("pay.upiScan")}</p>
+        </div>
+      )}
+      <p className="text-xs text-muted">{t("pay.upiAfter")}</p>
+    </div>
+  );
+}
+
+export function CheckoutForm({ defaults, offers, otp, shipping, payments }: {
   defaults: { name: string; email: string; phone: string };
   offers: Offer[];
   otp: { mode: "cod" | "all" | "off"; verified: string[] };
   shipping: { zones: Zone[]; countries: { code: string; name: string }[]; country: string };
+  payments: PayConfig;
 }) {
   const { items, subtotal, clear, ready } = useCart();
   const { t, money, cur } = usePrefs();
@@ -167,10 +191,11 @@ export function CheckoutForm({ defaults, offers, otp, shipping }: {
   const [country, setCountry] = useState(shipping.country);
   const india = country === "IN";
   const zone = zoneFor(shipping.zones, country);
-  const methods: PayMethod[] = zone ? methodsFor(zone, country) : [];
   const pieces = items.reduce((n, i) => n + i.quantity, 0);
   const fee = zone ? shippingFee(zone, subtotal, pieces) : 0;
   const total = subtotal - offerOff - discount + fee;
+  // Methods switched on in Admin → Payments, for this destination and order total.
+  const methods: PayMethod[] = zone ? methodsFor(payments, zone, country, total) : [];
   // Mobile-number check: only for the payment methods that need it, and only for numbers not verified before.
   // The code goes by Indian SMS, so it applies to Indian numbers only.
   const [phone, setPhone] = useState(defaults.phone);
@@ -178,7 +203,7 @@ export function CheckoutForm({ defaults, offers, otp, shipping }: {
   const method = methods.includes(picked) ? picked : methods[0];
   const [phoneOk, setPhoneOk] = useState(false);
   const otpNeeded = india && otp.mode !== "off" && (otp.mode === "all" || method === "COD") && !otp.verified.includes(phone);
-  const blocked = (otpNeeded && !phoneOk) || !zone;
+  const blocked = (otpNeeded && !phoneOk) || !zone || !method;
   const changeCountry = (c: string) => {
     if ((c === "IN") !== india) setPhone(c === "IN" ? defaults.phone : "");
     setCountry(c);
@@ -204,6 +229,10 @@ export function CheckoutForm({ defaults, offers, otp, shipping }: {
               <p className="eyebrow">{t("checkout.orderNo")}</p>
               <p className="mt-2 font-mono text-2xl">{state.orderNumber}</p>
             </div>
+            {state.orderId && (state.pay || state.payError) && (
+              <OnlinePay orderId={state.orderId} total={state.total ?? 0} start={state.pay} error={state.payError} />
+            )}
+            {state.upi && <UpiDetails upi={state.upi} total={state.total ?? 0} orderNumber={state.orderNumber} />}
             <ol className="space-y-3 text-sm text-muted">
               <li><span className="mr-3 font-mono text-maroon">01</span>{t("checkout.next1")}</li>
               <li><span className="mr-3 font-mono text-maroon">02</span>{t("checkout.next2")}</li>

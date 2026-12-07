@@ -52,7 +52,8 @@ The seed adds 24 demo orders for `demo.customer@example.com` so the dashboard ha
 3. **Real client IP**: `x-forwarded-for` is trusted for rate limits and logs. Make sure your proxy overwrites it.
 4. **Multiple servers**: the rate limiter is in memory. Move it to Redis (e.g. Upstash) if you run more than one instance.
 5. **Uploads**: images are stored in `./uploads`. Use S3/Cloudinary on serverless hosts.
-6. **Payments**: checkout supports Cash on Delivery and manual UPI. Add Razorpay or Cashfree for online payments
-   and mark orders PAID from a verified webhook.
+6. **Payments**: managed in Admin → Payments: cash on delivery, UPI (with the shop's UPI ID and a QR code), a payment link
+   for orders abroad, and Razorpay for online payments. For Razorpay, paste live keys and a webhook secret there, and point a
+   Razorpay webhook (`payment.captured`, `order.paid`) at `https://<your domain>/api/webhooks/razorpay`.
 7. Replace the placeholder marketing copy (testimonials, "40+ weaver families", certifications) with real content.
 8. Remove the demo orders and demo customer.

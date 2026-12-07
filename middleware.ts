@@ -62,7 +62,9 @@ export async function middleware(req: NextRequest) {
     `style-src 'self' 'unsafe-inline'`,
     `img-src 'self' data: blob: https:`,
     `font-src 'self'`,
-    `connect-src 'self'${liveChat}${dev ? " ws: wss:" : ""}`,
+    `connect-src 'self'${liveChat} https://*.razorpay.com${dev ? " ws: wss:" : ""}`,
+    // Razorpay's payment window (online payments, Admin → Payments). Its script is loaded by ours, so 'strict-dynamic' allows it.
+    `frame-src https://api.razorpay.com https://checkout.razorpay.com`,
     `frame-ancestors 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,

@@ -44,7 +44,7 @@ export const checkoutSchema = z
     state: z.string().trim().max(60).default(""),
     pincode: z.string().trim().max(12),
     notes: z.string().trim().max(300).optional(),
-    paymentMethod: z.enum(["COD", "UPI", "LINK"]),
+    paymentMethod: z.enum(["COD", "UPI", "LINK", "RAZORPAY"]),
     coupon: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,24}$/).optional(),
     items: cartItemsSchema,
   })

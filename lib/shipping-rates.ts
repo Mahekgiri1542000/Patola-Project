@@ -21,8 +21,6 @@ export type Zone = {
   codAllowed: boolean;
 };
 
-export type PayMethod = "COD" | "UPI" | "LINK";
-
 /** Countries offered at checkout and in the zone editor. India first, then the usual export markets. */
 export const COUNTRIES = [
   "IN",
@@ -67,16 +65,7 @@ export function shippingFee(zone: Zone, subtotal: number, pieces: number) {
   return zone.fee + zone.perExtraItem * Math.max(0, pieces - 1);
 }
 
-/** Payment methods for a destination: UPI only in India; abroad the shop sends a payment link. COD where the zone allows it. */
-export function methodsFor(zone: Zone, country: string): PayMethod[] {
-  const m: PayMethod[] = [];
-  if (zone.codAllowed) m.push("COD");
-  m.push(country === "IN" ? "UPI" : "LINK");
-  return m;
-}
-
-/** Translation key for a payment method, e.g. orders.cod / msg.link. */
-export const payKey = (method: string) => (method === "COD" ? "cod" : method === "LINK" ? "link" : "upi");
+// Which payment methods a destination gets: see lib/payments.ts (methodsFor), managed in Admin → Payments.
 
 /** Every destination the shop can deliver to with these zones. */
 export function shippableCountries(zones: Zone[]): string[] {

@@ -13,12 +13,13 @@ import * as account from "./dict/account";
 import * as orders from "./dict/orders";
 import * as chat from "./dict/chat";
 import * as notify from "./dict/notify";
+import * as payments from "./dict/payments";
 import type { Dict, LanguageInfo, T } from "./types";
 
 export type { Dict, LanguageInfo, T, Tr } from "./types";
 
 type Module = { en: Dict; hi?: Dict; gu?: Dict };
-const MODULES: Record<string, Module> = { core, shop, product, checkout, account, orders, chat, notify } as unknown as Record<string, Module>;
+const MODULES: Record<string, Module> = { core, shop, product, checkout, account, orders, chat, notify, payments } as unknown as Record<string, Module>;
 
 /** Every English string, keyed. Also the list of keys the admin translation editor shows. */
 export const EN: Dict = Object.assign({}, ...Object.values(MODULES).map((m) => m.en));

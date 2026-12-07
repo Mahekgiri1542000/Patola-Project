@@ -4,7 +4,8 @@ import { formatINR, RETURN_WINDOW_DAYS } from "./format";
 import { makeT, type T } from "./i18n";
 import { getAllLanguages, getDict } from "./i18n/server";
 import { e164, sendEmail, sendSms, siteUrl, storeName } from "./messaging";
-import { countryName, payKey } from "./shipping-rates";
+import { countryName } from "./shipping-rates";
+import { payKey } from "./payments";
 
 /** Customer texts go by Indian SMS; customers abroad get email only. */
 const smsAllowed = (o: { country: string }) => o.country === "IN";
