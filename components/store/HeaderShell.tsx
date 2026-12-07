@@ -114,7 +114,7 @@ export function HeaderShell({ categories, user, logo }: Props) {
   }, [search]);
 
   const navLink = (active: boolean) =>
-    `relative py-2 text-[12.5px] tracking-[0.14em] uppercase transition-colors hover:text-maroon after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:bg-maroon after:transition-transform after:duration-500 ${
+    `relative whitespace-nowrap py-2 text-[12px] tracking-[0.12em] uppercase transition-colors hover:text-maroon after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:bg-maroon after:transition-transform after:duration-500 ${
       active ? "text-maroon after:scale-x-100" : "after:scale-x-0 hover:after:scale-x-100"
     }`;
 
@@ -147,9 +147,9 @@ export function HeaderShell({ categories, user, logo }: Props) {
             </IconButton>
           </div>
 
-          <div className="justify-self-center text-maroon lg:justify-self-start">{logo}</div>
+          <div className="shrink-0 justify-self-center whitespace-nowrap text-maroon lg:justify-self-start">{logo}</div>
 
-          <nav className="hidden h-full items-stretch justify-center gap-7 lg:flex xl:gap-8" aria-label={t("nav.main")}>
+          <nav className="hidden h-full items-stretch justify-center gap-5 lg:flex xl:gap-7" aria-label={t("nav.main")}>
             {categories.map((c) => {
               const on = mega === c.slug;
               const tab = on ? 0 : -1;

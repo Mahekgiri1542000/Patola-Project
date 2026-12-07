@@ -1,20 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Instrument_Serif, Noto_Sans_Devanagari, Noto_Sans_Gujarati, Noto_Serif_Devanagari, Noto_Serif_Gujarati } from "next/font/google";
+import { Fraunces, Geist_Mono, Manrope, Noto_Sans_Devanagari, Noto_Sans_Gujarati, Noto_Serif_Devanagari, Noto_Serif_Gujarati } from "next/font/google";
 import { headers } from "next/headers";
 import { getLanguages, getPrefs, getT } from "@/lib/prefs";
 import "lenis/dist/lenis.css";
 import "./globals.css";
 
-// Display: Instrument Serif — a high-contrast editorial serif with a beautiful italic.
-// Text: Geist — a crisp, neutral grotesk. Labels/prices: Geist Mono.
-const serif = Instrument_Serif({
+// Display: Fraunces, a soft, warm "old style" serif with a characterful italic (variable: weight, optical size, softness).
+// Text: Manrope, a modern, friendly grotesk that stays clear at small sizes. Codes and order numbers: Geist Mono.
+const serif = Fraunces({
   subsets: ["latin"],
-  weight: "400",
   style: ["normal", "italic"],
+  axes: ["opsz", "SOFT"],
   variable: "--font-serif",
   display: "swap",
 });
-const sans = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
+const sans = Manrope({ subsets: ["latin"], variable: "--font-body", display: "swap" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
 
 // Hindi and Gujarati. Not preloaded: the browser only fetches them when those scripts appear on the page.
