@@ -135,6 +135,21 @@ A modern back-office layout. It is scoped to the `.admin` class, so the storefro
   - Run with `npm start`, not `npx next start`. Plain `next start` still works, but chat goes back to polling every few seconds.
   - **Hosting:** needs a host that runs a Node process and allows WebSockets (a VPS, Railway, Render, Fly.io, or Nginx in front with `proxy_set_header Upgrade`). Vercel can't run it.
   - Tested: the customer's message and the assistant's reply arrive on the admin socket instantly, and typing works both ways (seen in the browser). Customers never receive admin-only events, a forged ticket is refused, a logged-out request can't get an admin ticket, and an expired ticket closes with code 4001. Not tested: the admin console in a browser, because that needs the owner's 2FA phone. The test chats ("websocket test", "Do you ship to Pune?") are in the database and can be deleted from Admin → Chat.
+- **Files and emoji in chat (added 7 Dec 2026).** Both the customer window and `/admin/chat` have a paperclip and a smiley button.
+  - **Files:** photos (JPG, PNG, WebP) and PDFs, up to 3 per message, 5 MB each and 9 MB in total. You can pick files, paste a screenshot or drag files onto the chat. Files show as thumbnails or PDF cards before sending and inside messages.
+  - Photos are re-drawn in the browser at up to 2000px before upload, which makes them smaller and removes the camera's hidden data, including GPS location.
+  - The server checks each file's first bytes, not its name: an HTML page renamed `.jpg` is refused. Files are saved under random names in `uploads/chat/` (not public, not committed) by [lib/chat-files.ts](lib/chat-files.ts).
+  - Files are served only by `GET /api/chat/file/{id}.{ext}`, to the visitor whose conversation holds the file, or to an admin with 2FA. Anyone else gets a 404. Photos open in the browser and PDFs download. Responses carry `nosniff` and a `sandbox` CSP, which [middleware.ts](middleware.ts) keeps for this path.
+  - The file list travels in the message's `meta.files`, so the WebSocket carries it with no database change. A message can be files only, with no text.
+  - When a customer sends a file, the assistant replies "Thanks, got it…" and passes the chat to the team, which shows as waiting with a bell alert. Uploads have their own limit: 15 per 10 minutes per IP.
+  - Emoji: a grid of 40 (🙏 😊 👍 🥻 🪔 📦 🚚 …) that inserts at the cursor. Escape closes the grid before the chat.
+  - Tested against a dev server:
+    - Photo plus PDF upload works, and the owner can open both.
+    - Another visitor, a logged-out request, the wrong extension and path tricks all get 404 or 403.
+    - Disguised HTML gets 415, four files or a 6 MB file get 413, and an empty message gets 400.
+    - A photo with no text, emoji in text, and a visitor calling the admin reply API (401) all behave correctly.
+    - The test chats and files were deleted afterwards.
+    - Not tested: sending from the admin console in a browser, which needs the owner's 2FA phone. It uses the same code as the customer side.
 
 ### Security
 Firewall, rate limits, CSRF check, CSP nonce, account lockout, 2FA, an audit log and magic-byte checks on image uploads. Details are in the README.

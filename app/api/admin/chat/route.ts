@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { toWire } from "@/lib/chat";
+import { toWire, type ChatFile, type ChatMeta } from "@/lib/chat";
+import { checkFiles, saveChatFiles } from "@/lib/chat-files";
 import { publish } from "@/lib/chat-bus";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +49,7 @@ export async function GET(req: Request) {
         unread: t.unreadAdmin,
         page: t.page,
         lastMessageAt: t.lastMessageAt.toISOString(),
-        preview: t.messages[0] ? `${t.messages[0].sender === "AGENT" ? "You: " : ""}${t.messages[0].body}` : "",
+        preview: t.messages[0] ? `${t.messages[0].sender === "AGENT" ? "You: " : ""}${t.messages[0].body || "📎 Attachment"}` : "",
       })),
     },
     { headers: { "Cache-Control": "no-store" } },
@@ -56,14 +57,26 @@ export async function GET(req: Request) {
 }
 
 const Body = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("reply"), threadId: z.string().min(1).max(40), body: z.string().trim().min(1).max(2000) }),
+  z.object({ action: z.literal("reply"), threadId: z.string().min(1).max(40), body: z.string().trim().max(2000).default("") }),
   z.object({ action: z.literal("read"), threadId: z.string().min(1).max(40) }),
   z.object({ action: z.literal("close"), threadId: z.string().min(1).max(40) }),
 ]);
 
+// JSON, or multipart form data for a reply with photos/PDFs (action, threadId, body, up to 3 "file" fields).
 export async function POST(req: Request) {
   if (!(await admin())) return new NextResponse("Forbidden", { status: 403 });
-  const parsed = Body.safeParse(await req.json().catch(() => null));
+  let input: unknown = null;
+  let uploads: File[] = [];
+  if (req.headers.get("content-type")?.startsWith("multipart/form-data")) {
+    const form = await req.formData().catch(() => null);
+    if (form) {
+      uploads = form.getAll("file").filter((f): f is File => f instanceof File && f.size > 0);
+      input = { action: form.get("action"), threadId: form.get("threadId"), body: form.get("body") ?? undefined };
+    }
+  } else {
+    input = await req.json().catch(() => null);
+  }
+  const parsed = Body.safeParse(input);
   if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const d = parsed.data;
 
@@ -71,8 +84,22 @@ export async function POST(req: Request) {
   if (!thread) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   if (d.action === "reply") {
+    if (!d.body && !uploads.length) return NextResponse.json({ error: "Write a message or attach a file" }, { status: 400 });
+    let files: ChatFile[] = [];
+    if (uploads.length) {
+      const check = checkFiles(uploads);
+      if (!check.ok) {
+        const error = check.reason === "count" ? "Up to 3 files per message" : "Files must be under 5 MB each (9 MB in total)";
+        return NextResponse.json({ error }, { status: 413 });
+      }
+      const saved = await saveChatFiles(uploads);
+      if (!saved) return NextResponse.json({ error: "Only JPG, PNG, WebP or PDF files can be sent" }, { status: 415 });
+      files = saved;
+    }
     const now = new Date();
-    const msg = await prisma.chatMessage.create({ data: { threadId: thread.id, sender: "AGENT", body: d.body } });
+    const msg = await prisma.chatMessage.create({
+      data: { threadId: thread.id, sender: "AGENT", body: d.body, meta: files.length ? JSON.stringify({ files } satisfies ChatMeta) : null },
+    });
     await prisma.chatThread.update({
       where: { id: thread.id },
       data: { agentActiveAt: now, lastMessageAt: now, status: "OPEN", unreadAdmin: 0 },

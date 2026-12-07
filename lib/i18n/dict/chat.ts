@@ -37,6 +37,7 @@ export const en = {
   "bot.nearest": "Nothing in stock at that price right now. These are the closest:",
   "bot.greeting": "Namaste! How can I help? You can ask about an order, shipping, returns, silk care, or tell me what you're looking for.",
   "bot.found": "These might be what you're looking for:",
+  "bot.gotFile": "Thanks, got it. I've passed this to our team, and someone will look at it and reply right here (10am–7pm IST).",
   "bot.fallback": "I'm not sure about that one, so I've passed your question to our team. They'll reply here shortly (10am–7pm IST).",
 
   "bot.err.rate": "You're sending messages too quickly. Please wait a moment.",
@@ -79,6 +80,7 @@ export const hi: Tr<typeof en> = {
   "bot.nearest": "इस कीमत में अभी कुछ स्टॉक में नहीं है। ये सबसे नज़दीकी विकल्प हैं:",
   "bot.greeting": "नमस्ते! मैं कैसे मदद करूँ? आप ऑर्डर, शिपिंग, वापसी, रेशम की देखभाल के बारे में पूछ सकते हैं, या बताइए कि आप क्या ढूँढ रहे हैं।",
   "bot.found": "शायद आप यही ढूँढ रहे हैं:",
+  "bot.gotFile": "धन्यवाद, मिल गया। मैंने इसे हमारी टीम को भेज दिया है, कोई इसे देखकर यहीं जवाब देगा (सुबह 10 से शाम 7 बजे IST)।",
   "bot.fallback": "इसके बारे में मुझे पक्का नहीं पता, इसलिए मैंने आपका सवाल हमारी टीम को भेज दिया है। वे जल्द ही यहाँ जवाब देंगे (सुबह 10 से शाम 7 बजे IST)।",
 
   "bot.err.rate": "आप बहुत जल्दी-जल्दी संदेश भेज रहे हैं। कृपया थोड़ा रुकें।",
@@ -121,6 +123,7 @@ export const gu: Tr<typeof en> = {
   "bot.nearest": "આ કિંમતમાં હાલ કંઈ સ્ટોકમાં નથી. આ સૌથી નજીકના વિકલ્પો છે:",
   "bot.greeting": "નમસ્તે! હું કેવી રીતે મદદ કરું? તમે ઓર્ડર, શિપિંગ, રિટર્ન, રેશમની કાળજી વિશે પૂછી શકો છો, અથવા જણાવો કે તમે શું શોધી રહ્યા છો.",
   "bot.found": "કદાચ તમે આ જ શોધી રહ્યા છો:",
+  "bot.gotFile": "આભાર, મળી ગયું. મેં આ અમારી ટીમને મોકલ્યું છે, કોઈ તેને જોઈને અહીં જ જવાબ આપશે (સવારે 10 થી સાંજે 7 IST).",
   "bot.fallback": "આ વિશે મને ચોક્કસ ખબર નથી, એટલે મેં તમારો પ્રશ્ન અમારી ટીમને મોકલ્યો છે. તેઓ ટૂંક સમયમાં અહીં જવાબ આપશે (સવારે 10 થી સાંજે 7 IST).",
 
   "bot.err.rate": "તમે બહુ ઝડપથી સંદેશા મોકલી રહ્યા છો. કૃપા કરીને થોડી વાર રાહ જુઓ.",

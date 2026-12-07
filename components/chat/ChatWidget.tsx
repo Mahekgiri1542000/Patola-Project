@@ -9,15 +9,19 @@ import { usePrefs } from "@/components/prefs/PrefsProvider";
 import { useCart } from "@/components/cart/CartProvider";
 import type { DictKey } from "@/lib/i18n";
 import { useChatSocket } from "./useChatSocket";
+import { AttachButton, EmojiButton, insertAtCursor, MessageFiles, pastedFiles, PendingFiles, prepareFiles, useFileDrop, type ChatFile, type FileError } from "./ChatExtras";
 
 type Msg = {
   id: string;
   sender: "VISITOR" | "BOT" | "AGENT";
   body: string;
-  meta: { products?: { name: string; slug: string; price: number; image?: string }[] } | null;
+  meta: { products?: { name: string; slug: string; price: number; image?: string }[]; files?: ChatFile[] } | null;
   createdAt: string;
   pending?: boolean;
+  local?: string[]; // previews of files still uploading
 };
+
+const FILE_ERRORS: Record<FileError, DictKey> = { type: "chat.fileType", size: "chat.fileSize", count: "chat.fileMax" };
 
 const QUICK: [intent: string, key: DictKey][] = [
   ["track", "chat.q.track"],
@@ -59,6 +63,11 @@ export function ChatWidget() {
   const [error, setError] = useState("");
   const [unread, setUnread] = useState(0);
   const [text, setText] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const emojiRef = useRef(emojiOpen);
+  emojiRef.current = emojiOpen;
+  const windowRef = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const last = useRef<string | null>(null);
@@ -150,7 +159,8 @@ export function ChatWidget() {
     const phone = matchMedia("(max-width: 639px)").matches;
     if (phone) getLenis()?.stop();
     setTimeout(() => input.current?.focus(), 250);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    // Escape closes the emoji grid first, then the chat.
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (emojiRef.current ? setEmojiOpen(false) : setOpen(false));
     addEventListener("keydown", onKey);
     return () => {
       removeEventListener("keydown", onKey);
@@ -158,22 +168,54 @@ export function ChatWidget() {
     };
   }, [open]);
 
+  const addFiles = async (incoming: File[]) => {
+    if (!incoming.length) return;
+    const { files: ok, error: why } = await prepareFiles(incoming, files);
+    setFiles((f) => [...f, ...ok]);
+    setError(why ? t(FILE_ERRORS[why]) : "");
+    input.current?.focus();
+  };
+  const dragging = useFileDrop(windowRef, addFiles, open);
+
+  // Quick questions pass their own text and never carry the files waiting in the box.
   const send = async (body: string, intent?: string) => {
     body = body.trim();
-    if (!body || typing) return;
+    const attach = intent ? [] : files;
+    if ((!body && !attach.length) || typing) return;
     setError("");
-    setText("");
-    const temp: Msg = { id: `tmp-${Date.now()}`, sender: "VISITOR", body, meta: null, createdAt: new Date().toISOString(), pending: true };
+    setEmojiOpen(false);
+    if (!intent) {
+      setText("");
+      setFiles([]);
+    }
+    const local = attach.map((f) => (f.type.startsWith("image/") ? URL.createObjectURL(f) : ""));
+    const temp: Msg = {
+      id: `tmp-${Date.now()}`,
+      sender: "VISITOR",
+      body,
+      meta: attach.length
+        ? { files: attach.map((f, i) => ({ id: `tmp${i}`, ext: f.type === "application/pdf" ? "pdf" : "jpg", name: f.name, size: f.size })) }
+        : null,
+      createdAt: new Date().toISOString(),
+      pending: true,
+      local,
+    };
     setMessages((m) => [...m, temp]);
     setTyping(true);
     sending.current = true;
     const t0 = Date.now();
     try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ body, intent, page: pathname }),
-      });
+      let req: RequestInit;
+      if (attach.length) {
+        const form = new FormData();
+        form.set("body", body);
+        form.set("page", pathname);
+        attach.forEach((f) => form.append("file", f, f.name));
+        req = { method: "POST", body: form };
+      } else {
+        req = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ body, intent, page: pathname }) };
+      }
+      const res = await fetch("/api/chat", req);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || t("chat.error"));
       localStorage.setItem(STARTED, "1");
@@ -185,11 +227,15 @@ export function ChatWidget() {
       merge(data.messages);
     } catch (e) {
       setMessages((m) => m.filter((x) => x.id !== temp.id));
-      setText(body);
+      if (!intent) {
+        setText(body);
+        setFiles(attach);
+      }
       setError(e instanceof Error ? e.message : t("chat.error"));
     } finally {
       setTyping(false);
       sending.current = false;
+      setTimeout(() => local.forEach((u) => u && URL.revokeObjectURL(u)), 60_000); // the stored copy has replaced it by then
     }
   };
 
@@ -206,6 +252,7 @@ export function ChatWidget() {
     <div className="print:hidden">
       {/* Window */}
       <section
+        ref={windowRef}
         role="dialog"
         aria-label={t("chat.open")}
         aria-hidden={!open}
@@ -228,6 +275,12 @@ export function ChatWidget() {
           </button>
         </header>
 
+        {dragging && (
+          <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center border-2 border-dashed border-maroon bg-ivory/90 p-8 text-center font-display text-2xl text-maroon">
+            {t("chat.drop")}
+          </div>
+        )}
+
         <div ref={list} className="flex-1 space-y-4 overflow-y-auto px-4 py-5" data-lenis-prevent aria-live="polite">
           {/* Welcome (not stored) */}
           <div className="flex gap-2.5">
@@ -237,8 +290,9 @@ export function ChatWidget() {
 
           {messages.map((m) =>
             m.sender === "VISITOR" ? (
-              <div key={m.id} className="flex flex-col items-end">
-                <p className={`max-w-[80%] whitespace-pre-line rounded-[14px] rounded-br-[4px] bg-maroon px-3.5 py-2.5 text-[13.5px] leading-relaxed text-ivory ${m.pending ? "opacity-70" : ""}`}>{m.body}</p>
+              <div key={m.id} className={`flex flex-col items-end ${m.pending ? "opacity-70" : ""}`}>
+                {m.body && <p className="max-w-[80%] whitespace-pre-line break-words rounded-[14px] rounded-br-[4px] bg-maroon px-3.5 py-2.5 text-[13.5px] leading-relaxed text-ivory">{m.body}</p>}
+                {!!m.meta?.files?.length && <MessageFiles files={m.meta.files} local={m.local} align="end" downloadLabel={t("chat.download")} />}
                 <span className="mt-1 text-[10px] text-muted">{time(m.createdAt)}</span>
               </div>
             ) : (
@@ -247,7 +301,8 @@ export function ChatWidget() {
                   {m.sender === "AGENT" ? "GP" : <Mark className="h-3.5 w-3.5" />}
                 </span>
                 <div className="min-w-0 max-w-[82%]">
-                  <p className="whitespace-pre-line rounded-[14px] rounded-bl-[4px] border border-line bg-paper px-3.5 py-2.5 text-[13.5px] leading-relaxed">{m.body}</p>
+                  {m.body && <p className="whitespace-pre-line break-words rounded-[14px] rounded-bl-[4px] border border-line bg-paper px-3.5 py-2.5 text-[13.5px] leading-relaxed">{m.body}</p>}
+                  {!!m.meta?.files?.length && <MessageFiles files={m.meta.files} downloadLabel={t("chat.download")} />}
                   {!!m.meta?.products?.length && (
                     <ul className="mt-2 space-y-2">
                       {m.meta.products.map((p) => (
@@ -303,13 +358,17 @@ export function ChatWidget() {
           ))}
         </div>
 
+        <div className="border-t border-line bg-paper">
+        <PendingFiles files={files} onRemove={(i) => setFiles((f) => f.filter((_, j) => j !== i))} removeLabel={(name) => t("chat.removeFile", { name })} />
         <form
-          className="flex items-end gap-2 border-t border-line bg-paper px-4 py-3"
+          className="flex items-end gap-1 px-3 py-3"
           onSubmit={(e) => {
             e.preventDefault();
             send(text);
           }}
         >
+          <AttachButton label={t("chat.attach")} onFiles={addFiles} disabled={typing || files.length >= 3} />
+          <EmojiButton label={t("chat.emoji")} open={emojiOpen} setOpen={setEmojiOpen} onPick={(e) => setText((v) => insertAtCursor(input.current, v, e, 1000))} />
           <label htmlFor="chat-input" className="sr-only">{t("chat.ph")}</label>
           <textarea
             ref={input}
@@ -328,12 +387,20 @@ export function ChatWidget() {
                 send(text);
               }
             }}
-            className="max-h-28 min-h-11 flex-1 resize-none border border-line bg-ivory px-3.5 py-2.5 text-[14px] outline-none transition-colors focus:border-maroon"
+            onPaste={(e) => {
+              const pasted = pastedFiles(e);
+              if (pasted.length) {
+                e.preventDefault();
+                addFiles(pasted);
+              }
+            }}
+            className="ml-1 max-h-28 min-h-11 min-w-0 flex-1 resize-none border border-line bg-ivory px-3.5 py-2.5 text-[14px] outline-none transition-colors focus:border-maroon"
           />
-          <button type="submit" disabled={!text.trim() || typing} aria-label={t("chat.send")} className="grid h-11 w-11 shrink-0 place-items-center bg-maroon text-ivory transition-colors hover:bg-ink disabled:opacity-40">
+          <button type="submit" disabled={(!text.trim() && !files.length) || typing} aria-label={t("chat.send")} className="grid h-11 w-11 shrink-0 place-items-center bg-maroon text-ivory transition-colors hover:bg-ink disabled:opacity-40">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden><path d="M4 12 20 4l-6 16-2.5-6.5L4 12Z" /></svg>
           </button>
         </form>
+        </div>
         {error ? (
           <p className="bg-paper px-4 pb-3 text-[11.5px] text-maroon" role="alert">{error}</p>
         ) : (

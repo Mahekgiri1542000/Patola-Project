@@ -159,6 +159,14 @@ export const en = {
   "chat.you": "You",
   "chat.team": "GUJ Patolas team",
   "chat.bot": "Assistant",
+  "chat.attach": "Attach a photo or PDF",
+  "chat.emoji": "Add an emoji",
+  "chat.removeFile": "Remove {name}",
+  "chat.fileSize": "Each file must be under 5 MB (9 MB in total).",
+  "chat.fileType": "Only photos (JPG, PNG, WebP) and PDF files can be sent.",
+  "chat.fileMax": "You can send up to 3 files at a time.",
+  "chat.drop": "Drop photos or a PDF to send",
+  "chat.download": "Download",
 };
 
 export const hi: Tr<typeof en> = {
@@ -319,6 +327,14 @@ export const hi: Tr<typeof en> = {
   "chat.you": "आप",
   "chat.team": "GUJ Patolas टीम",
   "chat.bot": "सहायक",
+  "chat.attach": "फ़ोटो या PDF जोड़ें",
+  "chat.emoji": "इमोजी जोड़ें",
+  "chat.removeFile": "{name} हटाएँ",
+  "chat.fileSize": "हर फ़ाइल 5 MB से छोटी होनी चाहिए (कुल 9 MB)।",
+  "chat.fileType": "सिर्फ़ फ़ोटो (JPG, PNG, WebP) और PDF फ़ाइलें भेजी जा सकती हैं।",
+  "chat.fileMax": "एक बार में 3 फ़ाइलें तक भेज सकते हैं।",
+  "chat.drop": "भेजने के लिए फ़ोटो या PDF यहाँ छोड़ें",
+  "chat.download": "डाउनलोड करें",
 };
 
 export const gu: Tr<typeof en> = {
@@ -479,4 +495,12 @@ export const gu: Tr<typeof en> = {
   "chat.you": "તમે",
   "chat.team": "GUJ Patolas ટીમ",
   "chat.bot": "સહાયક",
+  "chat.attach": "ફોટો અથવા PDF જોડો",
+  "chat.emoji": "ઇમોજી ઉમેરો",
+  "chat.removeFile": "{name} દૂર કરો",
+  "chat.fileSize": "દરેક ફાઇલ 5 MB થી નાની હોવી જોઈએ (કુલ 9 MB).",
+  "chat.fileType": "ફક્ત ફોટો (JPG, PNG, WebP) અને PDF ફાઇલો મોકલી શકાય છે.",
+  "chat.fileMax": "એક સાથે 3 ફાઇલ સુધી મોકલી શકો છો.",
+  "chat.drop": "મોકલવા માટે ફોટો અથવા PDF અહીં મૂકો",
+  "chat.download": "ડાઉનલોડ કરો",
 };

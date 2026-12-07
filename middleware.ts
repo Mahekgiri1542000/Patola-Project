@@ -76,7 +76,8 @@ export async function middleware(req: NextRequest) {
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
   const res = NextResponse.next({ request: { headers: requestHeaders } });
-  res.headers.set("Content-Security-Policy", csp);
+  // Chat attachments (customer photos and PDFs) get a locked-down policy of their own: nothing in them may run.
+  res.headers.set("Content-Security-Policy", pathname.startsWith("/api/chat/file/") ? "default-src 'none'; sandbox" : csp);
   if (pathname.startsWith("/admin") || pathname.startsWith("/account")) {
     res.headers.set("Cache-Control", "no-store");
     res.headers.set("X-Robots-Tag", "noindex");

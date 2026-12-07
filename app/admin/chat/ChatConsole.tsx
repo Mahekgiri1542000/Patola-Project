@@ -4,13 +4,20 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatINR } from "@/lib/format";
 import { useChatSocket } from "@/components/chat/useChatSocket";
+import { AttachButton, EmojiButton, insertAtCursor, MessageFiles, pastedFiles, PendingFiles, prepareFiles, useFileDrop, type ChatFile, type FileError } from "@/components/chat/ChatExtras";
+
+const FILE_ERRORS: Record<FileError, string> = {
+  type: "Only JPG, PNG, WebP or PDF files can be sent.",
+  size: "Files must be under 5 MB each (9 MB in total).",
+  count: "Up to 3 files per message.",
+};
 
 type Thread = { id: string; name: string; email: string | null; status: string; unread: number; page: string | null; lastMessageAt: string; preview: string };
 type Msg = {
   id: string;
   sender: "VISITOR" | "BOT" | "AGENT";
   body: string;
-  meta: { products?: { name: string; slug: string; price: number }[] } | null;
+  meta: { products?: { name: string; slug: string; price: number }[]; files?: ChatFile[] } | null;
   createdAt: string;
 };
 
@@ -36,8 +43,11 @@ const ago = (iso: string) => {
 };
 const STATUS: Record<string, string> = { OPEN: "bg-sand text-ink", WAITING: "bg-marigold text-ink", CLOSED: "bg-line/60 text-muted" };
 
-async function post(body: object) {
-  const res = await fetch("/api/admin/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+async function post(body: object | FormData) {
+  const res = await fetch(
+    "/api/admin/chat",
+    body instanceof FormData ? { method: "POST", body } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+  );
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Request failed");
   return res.json();
 }
@@ -48,6 +58,10 @@ export function ChatConsole({ initialThread = null }: { initialThread?: string |
   const [active, setActive] = useState<string | null>(initialThread);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [text, setText] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const replyBox = useRef<HTMLTextAreaElement>(null);
+  const convo = useRef<HTMLElement>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const list = useRef<HTMLDivElement>(null);
@@ -141,15 +155,41 @@ export function ChatConsole({ initialThread = null }: { initialThread?: string |
   const current = threads.find((t) => t.id === active);
   const waiting = threads.filter((t) => t.status === "WAITING").length;
 
+  const addFiles = async (incoming: File[]) => {
+    if (!incoming.length) return;
+    const { files: ok, error: why } = await prepareFiles(incoming, files);
+    setFiles((f) => [...f, ...ok]);
+    setError(why ? FILE_ERRORS[why] : "");
+    replyBox.current?.focus();
+  };
+  const dragging = useFileDrop(convo, addFiles, !!active);
+
+  // A different conversation starts with an empty box.
+  useEffect(() => {
+    setFiles([]);
+    setEmojiOpen(false);
+  }, [active]);
+
   const reply = async () => {
-    if (!active || !text.trim()) return;
+    if (!active || (!text.trim() && !files.length)) return;
     setSending(true);
     setError("");
+    setEmojiOpen(false);
     try {
-      const { message } = await post({ action: "reply", threadId: active, body: text });
+      let body: object | FormData = { action: "reply", threadId: active, body: text };
+      if (files.length) {
+        const form = new FormData();
+        form.set("action", "reply");
+        form.set("threadId", active);
+        form.set("body", text);
+        files.forEach((f) => form.append("file", f, f.name));
+        body = form;
+      }
+      const { message } = await post(body);
       setMessages((m) => mergeMsgs(m, [message]));
       last.current = message.createdAt;
       setText("");
+      setFiles([]);
       loadThreads();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't send");
@@ -204,7 +244,12 @@ export function ChatConsole({ initialThread = null }: { initialThread?: string |
       </aside>
 
       {/* Conversation */}
-      <section className={`flex min-h-0 flex-col ${active ? "" : "max-md:hidden"}`}>
+      <section ref={convo} className={`relative flex min-h-0 flex-col ${active ? "" : "max-md:hidden"}`}>
+        {dragging && (
+          <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center border-2 border-dashed border-maroon bg-ivory/90 text-lg text-maroon">
+            Drop photos or a PDF to send
+          </div>
+        )}
         {!current ? (
           <div className="grid flex-1 place-items-center p-10 text-center text-sm text-muted">Choose a conversation to read and reply.</div>
         ) : (
@@ -235,13 +280,16 @@ export function ChatConsole({ initialThread = null }: { initialThread?: string |
             <div ref={list} className="flex-1 space-y-3 overflow-y-auto px-5 py-5">
               {messages.map((m) => (
                 <div key={m.id} className={`flex flex-col ${m.sender === "AGENT" ? "items-end" : "items-start"}`}>
-                  <p
-                    className={`max-w-[75%] whitespace-pre-line px-3.5 py-2.5 text-sm leading-relaxed ${
-                      m.sender === "AGENT" ? "bg-maroon text-ivory" : m.sender === "BOT" ? "border border-dashed border-line bg-ivory text-ink/80" : "border border-line bg-ivory"
-                    }`}
-                  >
-                    {m.body}
-                  </p>
+                  {m.body && (
+                    <p
+                      className={`max-w-[75%] whitespace-pre-line break-words px-3.5 py-2.5 text-sm leading-relaxed ${
+                        m.sender === "AGENT" ? "bg-maroon text-ivory" : m.sender === "BOT" ? "border border-dashed border-line bg-ivory text-ink/80" : "border border-line bg-ivory"
+                      }`}
+                    >
+                      {m.body}
+                    </p>
+                  )}
+                  {!!m.meta?.files?.length && <MessageFiles files={m.meta.files} align={m.sender === "AGENT" ? "end" : "start"} downloadLabel="Download" />}
                   {!!m.meta?.products?.length && (
                     <ul className="mt-1 max-w-[75%] space-y-0.5 text-xs text-muted">
                       {m.meta.products.map((p) => (
@@ -259,15 +307,20 @@ export function ChatConsole({ initialThread = null }: { initialThread?: string |
               {isTyping(current.id) && <p className="text-xs italic text-muted">{current.name} is typing…</p>}
             </div>
 
+            <div className="border-t border-line bg-ivory">
+            <PendingFiles files={files} onRemove={(i) => setFiles((f) => f.filter((_, j) => j !== i))} removeLabel={(name) => `Remove ${name}`} />
             <form
-              className="flex items-end gap-3 border-t border-line bg-ivory px-5 py-4"
+              className="flex items-end gap-1 px-4 py-4"
               onSubmit={(e) => {
                 e.preventDefault();
                 reply();
               }}
             >
+              <AttachButton label="Attach a photo or PDF" onFiles={addFiles} disabled={sending || files.length >= 3} />
+              <EmojiButton label="Add an emoji" open={emojiOpen} setOpen={setEmojiOpen} onPick={(e) => setText((v) => insertAtCursor(replyBox.current, v, e, 2000))} />
               <label htmlFor="agent-reply" className="sr-only">Reply</label>
               <textarea
+                ref={replyBox}
                 id="agent-reply"
                 rows={2}
                 maxLength={2000}
@@ -286,11 +339,19 @@ export function ChatConsole({ initialThread = null }: { initialThread?: string |
                     reply();
                   }
                 }}
-                placeholder="Write a reply… (Enter to send, Shift+Enter for a new line)"
-                className="input flex-1 resize-none"
+                onPaste={(e) => {
+                  const pasted = pastedFiles(e);
+                  if (pasted.length) {
+                    e.preventDefault();
+                    addFiles(pasted);
+                  }
+                }}
+                placeholder="Write a reply… (Enter to send, Shift+Enter for a new line). Drop or paste photos to attach."
+                className="input ml-2 mr-2 min-w-0 flex-1 resize-none"
               />
-              <button type="submit" className="btn btn-primary" disabled={sending || !text.trim()}>{sending ? "Sending…" : "Send"}</button>
+              <button type="submit" className="btn btn-primary" disabled={sending || (!text.trim() && !files.length)}>{sending ? "Sending…" : "Send"}</button>
             </form>
+            </div>
             {error && <p className="px-5 pb-3 text-xs text-maroon">{error}</p>}
           </>
         )}
