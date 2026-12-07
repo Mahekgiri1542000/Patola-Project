@@ -1,7 +1,9 @@
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { formatINR } from "@/lib/format";
-import { getT, localizeCoupons } from "@/lib/prefs";
+import { getPrefs, getT, localizeCoupons } from "@/lib/prefs";
+import { countryName, shippableCountries } from "@/lib/shipping-rates";
+import { activeZones } from "@/lib/shipping-zones";
 import type { T } from "@/lib/i18n";
 import { otpMode, verifiedPhones } from "@/lib/otp";
 import { CheckoutForm } from "./CheckoutForm";
@@ -33,11 +35,21 @@ export default async function CheckoutPage() {
     orderBy: { createdAt: "desc" },
     take: 3,
   });
+  // Destinations come from the shipping zones that are switched on (Admin → Shipping).
+  const [zones, { lang }, last] = await Promise.all([
+    activeZones(),
+    getPrefs(),
+    prisma.order.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, select: { country: true } }),
+  ]);
+  const codes = shippableCountries(zones);
+  const countries = codes.map((c) => ({ code: c, name: countryName(c, lang) }));
+  const country = last && codes.includes(last.country) ? last.country : codes.includes("IN") ? "IN" : (codes[0] ?? "IN");
   return (
     <div className="mx-auto max-w-[1400px] px-5 pb-12 pt-10 md:px-10">
       <CheckoutForm
         defaults={{ name: user.name, email: user.email, phone: user.phone ?? "" }}
         otp={{ mode: otpMode(), verified: await verifiedPhones(user.id) }}
+        shipping={{ zones, countries, country }}
         offers={(await localizeCoupons(offers)).map((c) => ({ code: c.code, label: c.description || couponLabel(c, t) }))}
       />
     </div>

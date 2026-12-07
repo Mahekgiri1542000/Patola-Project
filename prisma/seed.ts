@@ -2,6 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "crypto";
 import { ensureRoles } from "./roles";
+import { ensureShippingZones } from "../lib/shipping-zones";
 
 const prisma = new PrismaClient();
 
@@ -55,6 +56,8 @@ async function main() {
   console.log(`✓ admin: ${email}`);
   const roles = await ensureRoles(prisma);
   console.log(`✓ ${roles.roles} staff roles (admin account is Super Admin)`);
+  const zones = await ensureShippingZones(prisma);
+  if (zones) console.log(`✓ ${zones} shipping zones (only India is switched on)`);
 
   const catIds: Record<string, string> = {};
   for (const c of categories) {

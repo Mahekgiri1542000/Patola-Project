@@ -6,7 +6,9 @@ import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { getClientIp, requireUser } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
-import { checkoutSchema, couponCodeSchema } from "@/lib/validators";
+import { cartItemsSchema, checkoutSchema, couponCodeSchema } from "@/lib/validators";
+import { methodsFor, shippingFee, zoneFor } from "@/lib/shipping-rates";
+import { activeZones } from "@/lib/shipping-zones";
 import { CouponError, claimCoupon, evaluateCoupon } from "@/lib/coupons";
 import { formatINR } from "@/lib/format";
 import { getPrefs, getT } from "@/lib/prefs";
@@ -17,7 +19,7 @@ import type { T } from "@/lib/i18n";
 export type CheckoutState = { error?: string; orderNumber?: string } | undefined;
 export type CouponPreview = { ok: true; code: string; discount: number; label: string } | { ok: false; error: string };
 
-const itemsSchema = checkoutSchema.shape.items;
+const itemsSchema = cartItemsSchema;
 
 /** Same wording as describeCoupon, in the visitor's language. */
 function couponLabel(c: { type: string; value: number; minSubtotal: number; maxDiscount: number | null }, t: T) {
@@ -55,7 +57,10 @@ const FIELD_ERRORS: Record<string, string> = {
   notes: "checkout.errNotes",
   paymentMethod: "checkout.errPayment",
   coupon: "checkout.errCouponCode",
+  country: "checkout.errCountry",
 };
+// Abroad the phone and postal-code rules differ, so do their messages.
+const FIELD_ERRORS_ABROAD: Record<string, string> = { phone: "checkout.errPhoneIntl", pincode: "checkout.errPostcode", state: "checkout.errRegion" };
 
 /** Checks a coupon against the current bag. Prices are read from the DB. */
 export async function previewCoupon(code: string, items: unknown): Promise<CouponPreview> {
@@ -81,9 +86,6 @@ export async function previewCoupon(code: string, items: unknown): Promise<Coupo
   }
 }
 
-const SHIPPING_FREE_ABOVE = 0; // free shipping everywhere in India
-const SHIPPING_FEE = 0;
-
 class StockError extends Error {}
 
 export async function placeOrder(_: CheckoutState, fd: FormData): Promise<CheckoutState> {
@@ -102,10 +104,11 @@ export async function placeOrder(_: CheckoutState, fd: FormData): Promise<Checko
   const parsed = checkoutSchema.safeParse({
     name: fd.get("name"),
     email: fd.get("email"),
+    country: fd.get("country") || "IN",
     phone: fd.get("phone"),
     address: fd.get("address"),
     city: fd.get("city"),
-    state: fd.get("state"),
+    state: fd.get("state") ?? "",
     pincode: fd.get("pincode"),
     notes: fd.get("notes") || undefined,
     paymentMethod: fd.get("paymentMethod"),
@@ -115,13 +118,22 @@ export async function placeOrder(_: CheckoutState, fd: FormData): Promise<Checko
   if (!parsed.success) {
     const field = String(parsed.error.issues[0].path[0] ?? "");
     if (field === "items") return { error: t(Array.isArray(items) && items.length === 0 ? "checkout.errBagEmpty" : "checkout.errCartRead") };
-    return { error: t(FIELD_ERRORS[field] ?? "checkout.errInvalid") };
+    const abroad = String(fd.get("country") || "IN").toUpperCase() !== "IN";
+    return { error: t((abroad && FIELD_ERRORS_ABROAD[field]) || FIELD_ERRORS[field] || "checkout.errInvalid") };
   }
   const data = parsed.data;
+  const india = data.country === "IN";
+
+  // The destination must be in a zone that is switched on, and the payment method allowed there.
+  // (Checked again inside the transaction with the zone used for the charge.)
+  const zone = zoneFor(await activeZones(), data.country);
+  if (!zone) return { error: t("checkout.errCountry") };
+  if (!methodsFor(zone, data.country).includes(data.paymentMethod)) return { error: t("checkout.errPayment") };
 
   // Cash-on-delivery (or every order, per CHECKOUT_OTP) needs a mobile number confirmed by a one-time code.
-  const phoneVerified = await phoneIsVerified(user.id, data.phone, String(fd.get("otpToken") || "") || undefined);
-  if (otpRequired(data.paymentMethod) && !phoneVerified) return { error: t("otp.err.required") };
+  // The code goes by Indian SMS, so it applies to Indian numbers only.
+  const phoneVerified = india && (await phoneIsVerified(user.id, data.phone, String(fd.get("otpToken") || "") || undefined));
+  if (india && otpRequired(data.paymentMethod) && !phoneVerified) return { error: t("otp.err.required") };
   const { lang } = await getPrefs();
 
   // Merge duplicate lines
@@ -152,7 +164,14 @@ export async function placeOrder(_: CheckoutState, fd: FormData): Promise<Checko
         discount = res.discount;
         couponId = res.coupon.id;
       }
-      const shipping = subtotal >= SHIPPING_FREE_ABOVE ? 0 : SHIPPING_FEE;
+      // Delivery charge from the zone as it is now (re-read here, so a change made meanwhile isn't missed).
+      const liveZone = zoneFor(await activeZones(tx), data.country);
+      if (!liveZone || liveZone.id !== zone.id) throw new StockError(t("checkout.errShipChanged"));
+      const pieces = [...qty.values()].reduce((a, b) => a + b, 0);
+      const shipping = shippingFee(liveZone, subtotal, pieces);
+      // The customer agreed to the charge shown on the page; if it has changed since, show them the new one first.
+      const shown = fd.get("shipQuote");
+      if (shown !== null && Number(shown) !== shipping) throw new StockError(t("checkout.errShipChanged"));
       const d = new Date();
       const orderNumber = `GP${d.getFullYear() % 100}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}-${randomBytes(3).toString("hex").toUpperCase()}`;
 
@@ -167,6 +186,8 @@ export async function placeOrder(_: CheckoutState, fd: FormData): Promise<Checko
           city: data.city,
           state: data.state,
           pincode: data.pincode,
+          country: data.country,
+          shippingZone: liveZone.name,
           notes: data.notes,
           paymentMethod: data.paymentMethod,
           lang,
@@ -185,7 +206,7 @@ export async function placeOrder(_: CheckoutState, fd: FormData): Promise<Checko
     });
     await audit("order.placed", { userId: user.id, detail: order.couponCode ? `${order.orderNumber} coupon=${order.couponCode}` : order.orderNumber });
     // Remember the number on the account for next time.
-    if (!user.phone) await prisma.user.update({ where: { id: user.id }, data: { phone: data.phone } }).catch(() => null);
+    if (!user.phone && india) await prisma.user.update({ where: { id: user.id }, data: { phone: data.phone } }).catch(() => null);
     // Emails, SMS and the admin bell go out after the response, so the shopper isn't kept waiting.
     after(() => notifyOrder(order.id, "placed"));
     return { orderNumber: order.orderNumber };

@@ -65,7 +65,7 @@ export default function CartPage() {
           <h2 className="text-3xl">{t("cart.summary")}</h2>
           <div className="space-y-3 border-t border-ink/15 pt-5 text-sm">
             <div className="flex justify-between"><span className="text-muted">{t("bag.subtotal")}</span><span className="font-mono">{money(subtotal)}</span></div>
-            <div className="flex justify-between"><span className="text-muted">{t("cart.shipping")}</span><span className="font-mono text-teal">{t("cart.free")}</span></div>
+            <div className="flex justify-between"><span className="text-muted">{t("cart.shipping")}</span><span className="text-right text-xs text-muted">{t("cart.shipCalc")}</span></div>
           </div>
           <div className="flex items-baseline justify-between border-t border-ink/15 pt-5">
             <span className="text-lg">{t("cart.total")}</span>

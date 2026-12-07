@@ -8,6 +8,7 @@ import { ShipmentEventForm, ShipmentForm } from "@/components/admin/ShipmentForm
 import { ReturnUpdateForm } from "@/components/admin/ReturnUpdateForm";
 import { deleteShipmentEvent } from "../../actions";
 import { requirePermission } from "@/lib/auth";
+import { countryName } from "@/lib/shipping-rates";
 
 export const metadata = { title: "Order" };
 
@@ -130,8 +131,12 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
           </section>
           <section className="card p-5 text-sm">
             <h2 className="mb-2 font-display text-lg text-maroon">Ship to</h2>
-            <p className="whitespace-pre-line">{order.address}<br />{order.city}, {order.state} {order.pincode}</p>
-            <p className="mt-2 text-muted">Payment: {order.paymentMethod === "COD" ? "Cash on delivery" : "UPI / bank transfer"}</p>
+            <p className="whitespace-pre-line">{order.address}<br />{order.city}{order.state && `, ${order.state}`} {order.pincode}<br /><span className="font-medium">{countryName(order.country)}</span></p>
+            {order.shippingZone && <p className="mt-2 text-muted">Shipping zone: {order.shippingZone}</p>}
+            <p className="mt-1 text-muted">Payment: {order.paymentMethod === "COD" ? "Cash on delivery" : order.paymentMethod === "LINK" ? "Payment link" : "UPI / bank transfer"}</p>
+            {order.paymentMethod === "LINK" && order.paymentStatus === "UNPAID" && (
+              <p className="mt-2 rounded-lg bg-marigold-soft p-2 text-xs text-[#7a5300]">International order: send the customer a secure payment link for {formatINR(order.total)} by email, then set Payment to Paid before shipping.</p>
+            )}
           </section>
         </div>
       </div>

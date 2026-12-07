@@ -198,17 +198,49 @@ A modern back-office layout. It is scoped to the `.admin` class, so the storefro
 - [components/blog/BlogBody.tsx](components/blog/BlogBody.tsx) turns this into page elements, never raw HTML. A `<script>` in a post shows as text, and `javascript:` links are dropped. Links can only go to https, mailto or the site's own pages.
 - Drafts are never public. Database: `BlogPost`.
 
+### Shipping and international orders (added 7 Dec 2026)
+- **Admin → Shipping** (`/admin/shipping`, in the Sales group) needs the new **Shipping** permission. Super Admins have it; give it to other roles under Roles.
+- The page has three summary boxes: how many countries you deliver to, India's terms, and orders from abroad.
+- Each **zone** is a group of countries with:
+  - a charge for the first piece and an extra charge for each further piece;
+  - an optional "free above ₹X", based on the bag total before coupons;
+  - delivery time in days (quickest and longest);
+  - a cash-on-delivery switch, and an on/off switch.
+- A country can only be in one zone. A zone can use "Every other country" to cover everything not listed elsewhere; India always needs its own zone.
+- **Starting zones:**
+
+  | Zone | Status | Charge |
+  |---|---|---|
+  | India | On | Free, cash on delivery |
+  | Gulf countries | **Off** | Example charges |
+  | USA, UK & Canada | **Off** | Example charges |
+  | Rest of the world | **Off** | Example charges |
+
+  To start selling abroad, set your real prices and press "Switch on". On another database, run `npm run db:shipping` (the seed does this too).
+- **Checkout** has a Country list built from the zones that are on. Outside India:
+  - The address takes a postal code and an optional region, and the phone takes an international number (+ country code).
+  - The summary shows the charge, the delivery time, and "Add ₹X more for free delivery".
+  - The payment method is **"Pay by secure payment link"**: the order is placed, and your team emails a card payment link. On the admin order page, an unpaid order like this shows a reminder to send the link and mark it Paid before shipping.
+  - The SMS mobile-number code and customer SMS apply to Indian numbers only, so customers abroad get email.
+- **Checks when an order is placed:** the server recalculates the charge from the database and refuses the order if:
+  - the zone is off;
+  - the payment method isn't allowed there;
+  - the charge changed after the customer saw it. The customer is told to check the new total.
+- **Files:** pure sums in [lib/shipping-rates.ts](lib/shipping-rates.ts) (shared by checkout and server) and database loading in [lib/shipping-zones.ts](lib/shipping-zones.ts). [lib/shipping.ts](lib/shipping.ts) is the older courier-tracking code.
+- **Database:** `ShippingZone`, plus `Order.country` and `Order.shippingZone`.
+
 ### Security
 Firewall, rate limits, CSRF check, CSP nonce, account lockout, 2FA, an audit log and magic-byte checks on image uploads. Details are in the README.
 
 ### Full store test, `npm run test:e2e` (added 7 Dec 2026)
-- [scripts/e2e-store-test.mjs](scripts/e2e-store-test.mjs) runs **83 checks**. It submits the real forms the way a browser without JavaScript does, against a dev server on :3001 with email and SMS switched off. The command is at the top of the file.
-- Last run: **83/83 passed**. It covers:
+- [scripts/e2e-store-test.mjs](scripts/e2e-store-test.mjs) runs **102 checks**. It submits the real forms the way a browser without JavaScript does, against a dev server on :3001 with email and SMS switched off. The command is at the top of the file.
+- Last run: **102/102 passed**. It covers:
   - All store pages.
   - Admin: category create and rename; product create, edit, discount badge and quick stock; coupon create; a used coupon can only be paused.
   - Checkout with a 10% coupon: totals, stock taken off and coupon use counted. A second use is refused.
   - Order handling: confirm and mark paid, shipment and tracking number, the "delivered" event, and the customer's timeline.
   - Return requested, approved, received, then refunded with the stock put back.
+  - Shipping: create a zone, refuse a country already in another zone, and place an order from Japan by payment link, checking the charge, country, phone, stock and email with no SMS. COD, UPI and an outdated charge are refused abroad. Then edit the zone, switch it off (Japan disappears from checkout), delete it, and check India still needs a 6-digit PIN code.
   - Roles: create a role, edit sections, add staff, and the 2FA requirement. The Product Keeper is blocked from 7 other sections and a replayed order form, and sees no order or chat alerts. The Blog Editor drafts, publishes and unpublishes, can't make staff, and script and `javascript:` content is neutralised.
   - Super Admin safeguards, and removed staff being signed out.
 - All test records are deleted afterwards. The security log keeps its "QA" entries, as a log should.

@@ -9,6 +9,7 @@ import { usePrefs } from "@/components/prefs/PrefsProvider";
 import { Field, SelectField, TextAreaField } from "@/components/forms/Field";
 import { placeOrder, previewCoupon, type CheckoutState, type CouponPreview } from "./actions";
 import { PhoneVerify } from "./PhoneVerify";
+import { methodsFor, shippingFee, zoneFor, type PayMethod, type Zone } from "@/lib/shipping-rates";
 
 type Offer = { code: string; label: string };
 type Applied = Extract<CouponPreview, { ok: true }>;
@@ -137,10 +138,11 @@ function Section({ n, title, children }: { n: string; title: string; children: R
   );
 }
 
-export function CheckoutForm({ defaults, offers, otp }: {
+export function CheckoutForm({ defaults, offers, otp, shipping }: {
   defaults: { name: string; email: string; phone: string };
   offers: Offer[];
   otp: { mode: "cod" | "all" | "off"; verified: string[] };
+  shipping: { zones: Zone[]; countries: { code: string; name: string }[]; country: string };
 }) {
   const { items, subtotal, clear, ready } = useCart();
   const { t, money, cur } = usePrefs();
@@ -149,14 +151,27 @@ export function CheckoutForm({ defaults, offers, otp }: {
   const [state, action, pending] = useActionState<CheckoutState, FormData>(placeOrder, undefined);
   const [coupon, setCoupon] = useState<Applied | null>(null);
   const discount = coupon ? Math.min(coupon.discount, subtotal) : 0;
-  const total = subtotal - discount;
   const lineItems = items.map((i) => ({ productId: i.productId, quantity: i.quantity }));
+  // Destination: decides the delivery charge (same sums the server does) and which payment methods are offered.
+  const [country, setCountry] = useState(shipping.country);
+  const india = country === "IN";
+  const zone = zoneFor(shipping.zones, country);
+  const methods: PayMethod[] = zone ? methodsFor(zone, country) : [];
+  const pieces = items.reduce((n, i) => n + i.quantity, 0);
+  const fee = zone ? shippingFee(zone, subtotal, pieces) : 0;
+  const total = subtotal - discount + fee;
   // Mobile-number check: only for the payment methods that need it, and only for numbers not verified before.
+  // The code goes by Indian SMS, so it applies to Indian numbers only.
   const [phone, setPhone] = useState(defaults.phone);
-  const [method, setMethod] = useState("COD");
+  const [picked, setMethod] = useState<PayMethod>("COD");
+  const method = methods.includes(picked) ? picked : methods[0];
   const [phoneOk, setPhoneOk] = useState(false);
-  const otpNeeded = otp.mode !== "off" && (otp.mode === "all" || method === "COD") && !otp.verified.includes(phone);
-  const blocked = otpNeeded && !phoneOk;
+  const otpNeeded = india && otp.mode !== "off" && (otp.mode === "all" || method === "COD") && !otp.verified.includes(phone);
+  const blocked = (otpNeeded && !phoneOk) || !zone;
+  const changeCountry = (c: string) => {
+    if ((c === "IN") !== india) setPhone(c === "IN" ? defaults.phone : "");
+    setCountry(c);
+  };
 
   useEffect(() => {
     if (state?.orderNumber) clear();
@@ -214,33 +229,46 @@ export function CheckoutForm({ defaults, offers, otp }: {
       <form action={action} className="grid gap-14 lg:grid-cols-[1fr_420px] lg:gap-20">
         <input type="hidden" name="items" value={JSON.stringify(lineItems)} />
         {coupon && <input type="hidden" name="coupon" value={coupon.code} />}
+        <input type="hidden" name="shipQuote" value={fee} />
 
         <div className="space-y-14">
           <Section n="01" title={t("checkout.secContact")}>
             <Field id="name" label={t("checkout.fullName")} icon="user" required defaultValue={defaults.name} autoComplete="name" />
-            <Field id="phone" label={t("checkout.mobile")} icon="phone" required defaultValue={defaults.phone} inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} autoComplete="tel-national" title={t("checkout.mobileTitle")} onChange={(e) => setPhone(e.target.value.trim())} />
+            {india ? (
+              <Field key="phone-in" id="phone" label={t("checkout.mobile")} icon="phone" required defaultValue={defaults.phone} inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} autoComplete="tel-national" title={t("checkout.mobileTitle")} onChange={(e) => setPhone(e.target.value.trim())} />
+            ) : (
+              <Field key="phone-intl" id="phone" type="tel" label={t("checkout.mobile")} icon="phone" required inputMode="tel" pattern="\+[0-9 \(\)\-]{7,22}" maxLength={24} autoComplete="tel" placeholder="+1 415 555 0100" title={t("checkout.phoneIntlTitle")} hint={t("checkout.phoneIntlHint")} onChange={(e) => setPhone(e.target.value.trim())} />
+            )}
             <Field id="email" type="email" label={t("checkout.email")} icon="mail" required defaultValue={defaults.email} autoComplete="email" hint={t("checkout.emailHint")} className="sm:col-span-2" />
-            {otp.mode !== "off" && <PhoneVerify phone={phone} needed={otpNeeded} mode={otp.mode} onVerified={setPhoneOk} />}
+            {india && otp.mode !== "off" && <PhoneVerify phone={phone} needed={otpNeeded} mode={otp.mode} onVerified={setPhoneOk} />}
           </Section>
 
           <Section n="02" title={t("checkout.secDelivery")}>
+            <SelectField id="country" label={t("checkout.country")} options={shipping.countries.map((c) => ({ value: c.code, label: c.name }))} required value={country} onChange={(e) => changeCountry(e.target.value)} autoComplete="country" className="sm:col-span-2" />
+            {!zone && <p className="alert-error sm:col-span-2" role="alert">{t("checkout.errCountry")}</p>}
             <TextAreaField id="address" label={t("checkout.address")} icon="home" rows={2} required minLength={8} maxLength={300} autoComplete="street-address" className="sm:col-span-2" />
             <Field id="city" label={t("checkout.city")} icon="city" required autoComplete="address-level2" />
-            <Field id="pincode" label={t("checkout.pincode")} icon="pin" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="postal-code" title={t("checkout.pincodeTitle")} />
-            <SelectField id="state" label={t("checkout.state")} options={STATES.map((s) => ({ value: s, label: t(`state.${s}`, s) }))} required defaultValue="Gujarat" autoComplete="address-level1" className="sm:col-span-2" />
+            {india ? (
+              <>
+                <Field key="pin-in" id="pincode" label={t("checkout.pincode")} icon="pin" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="postal-code" title={t("checkout.pincodeTitle")} />
+                <SelectField key="state-in" id="state" label={t("checkout.state")} options={STATES.map((s) => ({ value: s, label: t(`state.${s}`, s) }))} required defaultValue="Gujarat" autoComplete="address-level1" className="sm:col-span-2" />
+              </>
+            ) : (
+              <>
+                <Field key="pin-intl" id="pincode" label={t("checkout.postcode")} icon="pin" required pattern="[A-Za-z0-9][A-Za-z0-9 \-]{1,10}" maxLength={11} autoComplete="postal-code" title={t("checkout.postcodeTitle")} />
+                <Field key="state-intl" id="state" label={t("checkout.region")} icon="city" maxLength={60} autoComplete="address-level1" className="sm:col-span-2" />
+              </>
+            )}
             <Field id="notes" label={t("checkout.notes")} icon="note" maxLength={300} className="sm:col-span-2" />
           </Section>
 
           <Section n="03" title={t("checkout.secPayment")}>
-            {[
-              ["COD", t("checkout.cod"), t("checkout.codDesc")],
-              ["UPI", t("checkout.upi"), t("checkout.upiDesc")],
-            ].map(([value, title, desc], i) => (
+            {methods.map((value) => [value, t(`checkout.${value.toLowerCase()}`), t(`checkout.${value.toLowerCase()}Desc`)] as const).map(([value, title, desc]) => (
               <label
                 key={value}
                 className="group relative flex cursor-pointer gap-4 border border-line bg-paper p-5 transition-colors hover:border-ink/40 has-checked:border-ink has-checked:bg-ivory sm:col-span-2"
               >
-                <input type="radio" name="paymentMethod" value={value} defaultChecked={i === 0} onChange={() => setMethod(value)} className="peer sr-only" />
+                <input type="radio" name="paymentMethod" value={value} checked={method === value} onChange={() => setMethod(value)} className="peer sr-only" />
                 <span className="mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-full border border-ink/40 peer-checked:border-maroon peer-focus-visible:outline peer-focus-visible:outline-marigold" aria-hidden>
                   <span className="h-2 w-2 scale-0 rounded-full bg-maroon transition-transform group-has-checked:scale-100" />
                 </span>
@@ -277,7 +305,14 @@ export function CheckoutForm({ defaults, offers, otp }: {
             {discount > 0 && (
               <div className="flex justify-between"><span className="text-muted">{t("checkout.couponLine", { code: coupon?.code ?? "" })}</span><span className="font-mono text-teal">−{formatINR(discount)}</span></div>
             )}
-            <div className="flex justify-between"><span className="text-muted">{t("cart.shipping")}</span><span className="font-mono text-teal">{t("cart.free")}</span></div>
+            <div className="flex justify-between">
+              <span className="text-muted">{t("cart.shipping")}</span>
+              {!zone ? <span className="text-muted">—</span> : fee === 0 ? <span className="font-mono text-teal">{t("cart.free")}</span> : <span className="font-mono">{formatINR(fee)}</span>}
+            </div>
+            {zone && <p className="text-xs text-muted">{t("checkout.shipDays", { min: zone.minDays, max: zone.maxDays })}</p>}
+            {zone && fee > 0 && zone.freeAbove !== null && (
+              <p className="text-xs text-teal">{t("checkout.shipFreeMore", { amt: formatINR(zone.freeAbove - subtotal) })}</p>
+            )}
           </div>
           <div className="border-t border-ink/15 pt-5">
             <CouponBox items={lineItems} applied={coupon} onApply={setCoupon} offers={offers} />
@@ -292,7 +327,7 @@ export function CheckoutForm({ defaults, offers, otp }: {
           {cur !== "INR" && <p className="-mt-3 text-right text-xs text-muted">{t("bag.inrNote")}</p>}
           {discount > 0 && <p className="-mt-3 text-right text-xs text-teal">{t("checkout.youSave", { amt: formatINR(discount) })}</p>}
           {state?.error && <p className="alert-error" role="alert">{state.error}</p>}
-          {blocked && <p className="text-sm text-maroon">{t("otp.needed")}</p>}
+          {otpNeeded && !phoneOk && <p className="text-sm text-maroon">{t("otp.needed")}</p>}
           <button className="btn btn-primary w-full" disabled={pending || !ready || blocked}>
             {pending ? t("checkout.placing") : t("checkout.place", { amt: formatINR(total) + approx(total) })}
           </button>

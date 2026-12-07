@@ -59,7 +59,7 @@ export default async function AdminReturns({ searchParams }: { searchParams: Pro
                   <span className="text-xs text-muted">{r.type === "CANCEL" ? "Cancellation refund" : "Return"} · {formatDateTime(r.createdAt)}</span>
                 </div>
                 <p className="text-sm">
-                  {r.order.name} · <a href={`tel:${r.order.phone}`} className="text-teal underline">{r.order.phone}</a> · {r.order.paymentMethod === "COD" ? "Cash on delivery" : "UPI"} · {formatINR(r.order.total)}
+                  {r.order.name} · <a href={`tel:${r.order.phone}`} className="text-teal underline">{r.order.phone}</a> · {r.order.paymentMethod === "COD" ? "Cash on delivery" : r.order.paymentMethod === "LINK" ? "Payment link" : "UPI"} · {formatINR(r.order.total)}
                 </p>
                 <p className="text-xs text-muted">{r.order.items.map((i) => `${i.name} × ${i.quantity}`).join(", ")}</p>
               </div>

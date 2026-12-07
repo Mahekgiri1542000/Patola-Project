@@ -9,6 +9,7 @@ import { ShipmentTimeline } from "@/components/store/ShipmentTimeline";
 import { LiveRefresh } from "@/components/store/LiveRefresh";
 import { ReturnForm } from "@/components/store/ReturnForm";
 import { getPrefs, getT, localizeOrderItems } from "@/lib/prefs";
+import { countryName, payKey } from "@/lib/shipping-rates";
 
 /** Dates in the visitor's language ("hi" → hi-IN). */
 function dateFmt(lang: string, opts: Intl.DateTimeFormatOptions) {
@@ -117,7 +118,7 @@ export default async function CustomerOrderPage({ params }: { params: Promise<{ 
               <br />
               {order.address}
               <br />
-              {order.city}, {t(`state.${order.state}`, order.state)} {order.pincode}
+              {order.country === "IN" ? <>{order.city}, {t(`state.${order.state}`, order.state)} {order.pincode}</> : <>{order.city}{order.state && `, ${order.state}`} {order.pincode}<br />{countryName(order.country, lang)}</>}
               <br />
               <span className="font-mono text-sm">{order.phone}</span>
             </p>
@@ -125,7 +126,7 @@ export default async function CustomerOrderPage({ params }: { params: Promise<{ 
           <div className="border-t border-ink/10 pt-6">
             <h3 className="eyebrow mb-3">{t("orders.payment")}</h3>
             <p className="flex flex-wrap items-center gap-3">
-              {order.paymentMethod === "COD" ? t("orders.cod") : t("orders.upi")}
+              {t(`orders.${payKey(order.paymentMethod)}`)}
               <StatusBadge status={order.paymentStatus} label={tr(`orders.pay.${order.paymentStatus}`, order.paymentStatus.toLowerCase())} />
             </p>
           </div>

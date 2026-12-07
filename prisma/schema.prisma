@@ -110,7 +110,9 @@ model Order {
   address        String
   city           String
   state          String
-  pincode        String
+  pincode        String // PIN code in India, postal code abroad
+  country        String          @default("IN") // ISO 3166 code
+  shippingZone   String? // name of the shipping zone used, as it was when ordered
   notes          String?
   subtotal       Int
   shipping       Int
@@ -335,4 +337,21 @@ model OtpCode {
 
   @@index([purpose, target])
   @@index([userId])
+}
+
+/// Where the shop delivers and what it charges. Managed in Admin → Shipping. Amounts are in rupees.
+model ShippingZone {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  countries    String   @default("[]") // JSON array of ISO codes; ["*"] = every country not in another zone
+  fee          Int      @default(0) // charge for the first piece
+  perExtraItem Int      @default(0) // added for each further piece
+  freeAbove    Int? // free shipping when the bag (before coupons) reaches this
+  minDays      Int      @default(3)
+  maxDays      Int      @default(7)
+  codAllowed   Boolean  @default(false)
+  active       Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }

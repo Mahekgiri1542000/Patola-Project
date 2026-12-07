@@ -4,6 +4,10 @@ import { formatINR, RETURN_WINDOW_DAYS } from "./format";
 import { makeT, type T } from "./i18n";
 import { getAllLanguages, getDict } from "./i18n/server";
 import { e164, sendEmail, sendSms, siteUrl, storeName } from "./messaging";
+import { countryName, payKey } from "./shipping-rates";
+
+/** Customer texts go by Indian SMS; customers abroad get email only. */
+const smsAllowed = (o: { country: string }) => o.country === "IN";
 
 /*
   Who hears about what.
@@ -52,7 +56,7 @@ export async function adminAlert(type: string, title: string, body: string, href
 /* ── Email layout: one branded, table-based template that renders in Gmail, Outlook and phone mail apps ── */
 
 type OrderForEmail = {
-  orderNumber: string; name: string; address: string; city: string; state: string; pincode: string;
+  orderNumber: string; name: string; address: string; city: string; state: string; pincode: string; country: string;
   subtotal: number; discount: number; shipping: number; total: number; paymentMethod: string; couponCode: string | null;
   courier: string | null; trackingNumber: string | null;
   items: { name: string; quantity: number; price: number }[];
@@ -83,16 +87,16 @@ function renderEmail(o: {
         ${o.showItems && ord.discount > 0 ? row(`${t("msg.discount")}${ord.couponCode ? ` (${ord.couponCode})` : ""}`, `−${formatINR(ord.discount)}`) : ""}
         ${o.showItems ? row(t("msg.shipping"), ord.shipping ? formatINR(ord.shipping) : t("msg.free")) : ""}
         ${row(t("msg.total"), formatINR(ord.total), true)}
-        ${row(t("msg.payment"), t(ord.paymentMethod === "COD" ? "msg.cod" : "msg.upi"))}
+        ${row(t("msg.payment"), t(`msg.${payKey(ord.paymentMethod)}`))}
         ${ord.courier ? row(t("msg.courier"), ord.courier) : ""}
         ${ord.trackingNumber ? row(t("msg.tracking"), ord.trackingNumber) : ""}
       </table>
       ${o.showItems ? `<p style="margin:0 0 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#6e645a">${esc(t("msg.shipTo"))}</p>
-      <p style="margin:0 0 20px;font-size:14px;line-height:1.5;color:#17120f">${esc(ord.name)}<br>${esc(ord.address)}<br>${esc(`${ord.city}, ${ord.state} ${ord.pincode}`)}</p>` : ""}`;
+      <p style="margin:0 0 20px;font-size:14px;line-height:1.5;color:#17120f">${esc(ord.name)}<br>${esc(ord.address)}<br>${esc(`${ord.city}${ord.state ? `, ${ord.state}` : ""} ${ord.pincode}`)}${ord.country !== "IN" ? `<br>${esc(countryName(ord.country))}` : ""}</p>` : ""}`;
     orderText = [
       `${t("msg.orderNo")}: ${ord.orderNumber}`,
       ...(o.showItems ? ord.items.map((i) => `- ${i.name} × ${i.quantity}: ${formatINR(i.price * i.quantity)}`) : []),
-      `${t("msg.total")}: ${formatINR(ord.total)} (${t(ord.paymentMethod === "COD" ? "msg.cod" : "msg.upi")})`,
+      `${t("msg.total")}: ${formatINR(ord.total)} (${t(`msg.${payKey(ord.paymentMethod)}`)})`,
       ...(ord.trackingNumber ? [`${t("msg.courier")}: ${ord.courier ?? ""} · ${t("msg.tracking")}: ${ord.trackingNumber}`] : []),
     ].join("\n");
   }
@@ -146,6 +150,7 @@ export async function notifyOrder(orderId: string, event: OrderEvent, opts: { by
     const paragraphs = [t(`msg.${event}.intro`, v)];
     if (event === "cancelled" && order.paymentStatus === "PAID") paragraphs.push(t("msg.cancelled.refund", v));
     if (event === "out" && order.paymentMethod === "COD" && order.paymentStatus !== "PAID") paragraphs.push(t("msg.out.codNote", v));
+    if (event === "placed" && order.paymentMethod === "LINK") paragraphs.push(t("msg.placed.linkNote", v));
 
     const tracking = (event === "shipped" || event === "out") && order.trackingUrl ? order.trackingUrl : null;
     const { html, text } = renderEmail({
@@ -161,7 +166,7 @@ export async function notifyOrder(orderId: string, event: OrderEvent, opts: { by
       sendEmail({ to: order.email, subject: t(`msg.${event}.subject`, v), html, text, template: `order.${event}`, orderId: order.id }),
     ];
 
-    if (SMS_EVENTS.has(event)) {
+    if (SMS_EVENTS.has(event) && smsAllowed(order)) {
       const sms =
         event === "shipped"
           ? t("msg.shipped.sms", { ...v, url: tracking ?? url, via: order.trackingNumber ? t("msg.shipped.via", { courier: order.courier ?? "", tracking: order.trackingNumber }) : "" })
@@ -181,9 +186,9 @@ export async function notifyOrder(orderId: string, event: OrderEvent, opts: { by
   }
 }
 
-async function alertNewOrder(order: { id: string; orderNumber: string; name: string; city: string; total: number; paymentMethod: string; phone: string; email: string; items: { name: string; quantity: number; productId: string | null }[] }) {
+async function alertNewOrder(order: { id: string; orderNumber: string; name: string; city: string; country: string; total: number; paymentMethod: string; phone: string; email: string; items: { name: string; quantity: number; productId: string | null }[] }) {
   const pieces = order.items.reduce((n, i) => n + i.quantity, 0);
-  const summary = `${order.name}, ${order.city} · ${formatINR(order.total)} · ${order.paymentMethod} · ${pieces} ${pieces === 1 ? "piece" : "pieces"}`;
+  const summary = `${order.name}, ${order.city}${order.country !== "IN" ? `, ${countryName(order.country)}` : ""} · ${formatINR(order.total)} · ${order.paymentMethod} · ${pieces} ${pieces === 1 ? "piece" : "pieces"}`;
   const href = `/admin/orders/${order.id}`;
   const jobs: Promise<unknown>[] = [adminAlert("ORDER_NEW", `New order ${order.orderNumber}`, summary, href, order.id)];
 
@@ -236,7 +241,7 @@ export async function notifyReturn(returnId: string, event: ReturnEvent) {
       cta: { label: t("msg.view"), href: url },
     });
     const jobs: Promise<unknown>[] = [sendEmail({ to: order.email, subject: t(`msg.${event}.subject`, v), html, text, template: `return.${event}`, orderId: order.id })];
-    if (SMS_EVENTS.has(event)) jobs.push(sendSms({ to: order.phone, body: t(`msg.${event}.sms`, v), template: `return.${event}`, orderId: order.id }));
+    if (SMS_EVENTS.has(event) && smsAllowed(order)) jobs.push(sendSms({ to: order.phone, body: t(`msg.${event}.sms`, v), template: `return.${event}`, orderId: order.id }));
     if (event === "ret_requested") {
       jobs.push(adminAlert("RETURN_NEW", `Return requested for ${order.orderNumber}`, `${order.name} · ${rr.reason}`, "/admin/returns", rr.id));
     }

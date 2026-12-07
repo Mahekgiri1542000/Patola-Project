@@ -1,4 +1,4 @@
-// End-to-end test of the store, the admin ("WooCommerce") flows, staff roles and the blog: 83 checks.
+// End-to-end test of the store, the admin ("WooCommerce") flows, shipping zones, staff roles and the blog.
 // Submits the real forms the way a browser without JavaScript does. Everything it creates is deleted at the end
 // (the security log keeps its "QA" entries, as it should).
 //
@@ -100,8 +100,9 @@ async function submit(path, cookie, { has, set = {}, button, formHtml } = {}) {
 
 /* Forms that only appear after a click: same no-JS action fields as a real form, pointed at the named action. */
 import { readFileSync } from "node:fs";
-const manifest = decodeURIComponent(readFileSync(".next-dev/server/server-reference-manifest.json", "utf8"));
-const actionId = (name) => manifest.match(new RegExp(`"id":"([0-9a-f]+)","exportedName":"${name}"`))?.[1];
+// Read fresh each time: pages compiled during the run add their actions to it.
+const manifest = () => decodeURIComponent(readFileSync(".next-dev/server/server-reference-manifest.json", "utf8"));
+const actionId = (name) => manifest().match(new RegExp(`"id":"([0-9a-f]+)","exportedName":"${name}"`))?.[1];
 let template;
 async function actionForm(name, hidden) {
   template ??= parseForms((await get("/admin/categories", sa)).html).find((f) => f.html.includes('id="cname"'));
@@ -125,14 +126,16 @@ for (let i = 0; i < 120; i++) {
   await new Promise((r) => setTimeout(r, 2000));
 }
 
-const made = { users: [], orders: [], products: [], categories: [], coupons: [], roles: [], posts: [] };
+const made = { users: [], orders: [], products: [], categories: [], coupons: [], roles: [], posts: [], zones: [] };
 const SA = await mkUser("super", { role: "ADMIN", totpEnabled: true, adminRoleId: superRole.id });
 const C = await mkUser("customer");
 const K = await mkUser("keeper");
 const E = await mkUser("editor");
-made.users.push(SA.id, C.id, K.id, E.id);
+const A = await mkUser("abroad");
+made.users.push(SA.id, C.id, K.id, E.id, A.id);
 let sa = await session(SA.id);
 const cu = await session(C.id);
+const ab = await session(A.id);
 
 try {
   /* 1. Store pages */
@@ -232,6 +235,64 @@ try {
   rr = await p.returnRequest.findUnique({ where: { id: rr.id } });
   prod = await p.product.findUnique({ where: { id: prod.id } });
   check("Refund recorded and items restocked", rr.status === "REFUNDED" && rr.refundAmount === order.total && prod.stock === 6, `${rr.status} ₹${rr.refundAmount} stock ${prod.stock} ${r.error.join(" ")}`);
+
+  /* 6b. Shipping zones and an order from abroad */
+  console.log("\n── Shipping zones (international)");
+  const shipPage = await get("/admin/shipping", sa);
+  check("Shipping page opens", shipPage.status === 200 && shipPage.html.includes("Add a zone"), String(shipPage.status));
+  const zoneName = `QA Zone ${stamp}`;
+  r = await submit("/admin/shipping", sa, {
+    has: (f) => f.html.includes('name="fee"') && !f.html.includes('name="id"'),
+    set: { name: zoneName, fee: "2000", perExtraItem: "500", freeAbove: "100000", minDays: "8", maxDays: "12", sortOrder: "50", country: ["JP", "SG"], active: "on", codAllowed: null },
+  });
+  let zone = await p.shippingZone.findUnique({ where: { name: zoneName } });
+  if (zone) made.zones.push(zone.id);
+  check("Create zone (Japan, Singapore: ₹2,000 + ₹500/extra piece)", !!zone && zone.fee === 2000 && JSON.parse(zone.countries).join() === "JP,SG", r.error.join(" ") || r.status);
+  r = await submit("/admin/shipping", sa, {
+    has: (f) => f.html.includes('name="fee"') && !f.html.includes('name="id"'),
+    set: { name: `QA Clash ${stamp}`, fee: "100", minDays: "1", maxDays: "2", country: ["JP"], active: "on" },
+  });
+  check("A country can't be in two zones", !(await p.shippingZone.findUnique({ where: { name: `QA Clash ${stamp}` } })) && r.error.some((e) => e.includes(zoneName)), r.error.join(" "));
+  check("Checkout offers Japan", (await get("/checkout", ab)).html.includes('value="JP"'));
+  prod = await p.product.findUnique({ where: { id: prod.id } });
+  const stockBefore = prod.stock;
+  const abroad = { items: JSON.stringify([{ productId: prod.id, quantity: 2 }]), name: "QA Abroad", phone: "+81 90 1234 5678", email: A.email, address: "1-2-3 Test Building, Chiyoda", city: "Tokyo", state: "", pincode: "100-0001", country: "JP" };
+  const abroadOrders = () => p.order.count({ where: { userId: A.id } });
+  r = await submit("/checkout", ab, { has: 'name="items"', set: { ...abroad, paymentMethod: "COD", shipQuote: "2500" } });
+  check("Cash on delivery refused where the zone doesn't allow it", (await abroadOrders()) === 0, r.error.join(" "));
+  r = await submit("/checkout", ab, { has: 'name="items"', set: { ...abroad, paymentMethod: "UPI", shipQuote: "2500" } });
+  check("UPI refused outside India", (await abroadOrders()) === 0, r.error.join(" "));
+  r = await submit("/checkout", ab, { has: 'name="items"', set: { ...abroad, paymentMethod: "LINK", shipQuote: "0" } });
+  check("Out-of-date delivery charge refused", (await abroadOrders()) === 0 && r.error.some((e) => e.includes("changed")), r.error.join(" "));
+  r = await submit("/checkout", ab, { has: 'name="items"', set: { ...abroad, paymentMethod: "LINK", shipQuote: "2500" } });
+  const intl = await p.order.findFirst({ where: { userId: A.id } });
+  if (intl) made.orders.push(intl.id);
+  check("Order from Japan placed (payment link)", !!intl && intl.paymentMethod === "LINK", r.error.join(" ") || r.status);
+  check("Charge: ₹2,000 + ₹500 for the 2nd piece", intl?.shipping === 2500 && intl.total === intl.subtotal + 2500, intl && `${intl.subtotal} + ${intl.shipping} = ${intl.total}`);
+  check("Order keeps country, zone and international phone", intl?.country === "JP" && intl.shippingZone === zoneName && intl.phone === "+819012345678", intl && `${intl.country} ${intl.shippingZone} ${intl.phone}`);
+  check("Stock reduced for the order abroad", (await p.product.findUnique({ where: { id: prod.id } })).stock === stockBefore - 2);
+  const adminView = (await get(`/admin/orders/${intl.id}`, sa)).html;
+  check("Admin order shows Japan and the payment-link note", adminView.includes("Japan") && adminView.includes("Payment link") && adminView.includes("send the customer a secure payment link"));
+  check("Customer order page shows Japan", (await get(`/account/orders/${intl.id}`, ab)).html.includes("Japan"));
+  await new Promise((res) => setTimeout(res, 2500)); // notifications go out after the response
+  const texts = await p.messageLog.count({ where: { orderId: intl.id, channel: "SMS", template: { startsWith: "order." } } });
+  const mails = await p.messageLog.count({ where: { orderId: intl.id, channel: "EMAIL", to: A.email } });
+  check("Customer abroad gets email, no SMS", texts === 0 && mails === 1, `sms ${texts}, email ${mails}`);
+  r = await submit("/admin/shipping", sa, { formHtml: await actionForm("saveZone", { id: zone.id, name: zoneName, fee: "3000", perExtraItem: "0", freeAbove: "", minDays: "9", maxDays: "14", sortOrder: "50", country: "JP", active: "on" }), has: "saveZone" });
+  zone = await p.shippingZone.findUnique({ where: { id: zone.id } });
+  check("Edit zone: new charge, Singapore removed, no free threshold", zone.fee === 3000 && zone.countries === '["JP"]' && zone.freeAbove === null, r.error.join(" ") || JSON.stringify(zone));
+  r = await submit("/admin/shipping", sa, { has: (f) => f.html.includes(zone.id) && f.html.includes("Switch off"), button: "Switch off" });
+  zone = await p.shippingZone.findUnique({ where: { id: zone.id } });
+  check("Switch the zone off", zone.active === false, `${r.status}`);
+  const worldOn = await p.shippingZone.findFirst({ where: { active: true, countries: { contains: '"*"' } } });
+  if (!worldOn) {
+    r = await submit("/checkout", ab, { has: 'name="items"', set: { ...abroad, items: JSON.stringify([{ productId: prod.id, quantity: 1 }]), paymentMethod: "LINK", shipQuote: "3000" } });
+    check("No orders to a country whose zone is off", (await abroadOrders()) === 1 && !(await get("/checkout", ab)).html.includes('value="JP"'), r.error.join(" "));
+  } else check("No orders to a country whose zone is off (skipped: 'Rest of the world' is on)", true);
+  r = await submit("/admin/shipping", sa, { formHtml: await actionForm("deleteZone", { id: zone.id }), has: "deleteZone" });
+  check("Delete zone", !(await p.shippingZone.findUnique({ where: { id: zone.id } })), r.error.join(" ") || r.ok.join(" "));
+  r = await submit("/checkout", cu, { has: 'name="items"', set: { items: JSON.stringify([{ productId: prod.id, quantity: 1 }]), name: "QA Customer", phone: "9876543210", email: C.email, address: "12 Test Street, Pol area", city: "Patan", state: "Gujarat", pincode: "38426", paymentMethod: "UPI", country: "IN" } });
+  check("India still needs a 6-digit PIN code", (await p.order.count({ where: { userId: C.id } })) === 1, r.error.join(" "));
 
   /* 8. Roles */
   console.log("\n── Roles and staff (Super Admin)");
@@ -346,7 +407,9 @@ try {
   /* Remove everything this test made */
   const orderIds = (await p.order.findMany({ where: { OR: [{ id: { in: made.orders } }, { userId: { in: made.users } }] }, select: { id: true } })).map((o) => o.id);
   await p.notification.deleteMany({ where: { refId: { in: [...orderIds, ...made.products] } } });
+  await p.messageLog.deleteMany({ where: { orderId: { in: orderIds } } });
   await p.order.deleteMany({ where: { id: { in: orderIds } } });
+  await p.shippingZone.deleteMany({ where: { OR: [{ id: { in: made.zones } }, { name: { startsWith: "QA " } }] } });
   await p.blogPost.deleteMany({ where: { OR: [{ id: { in: made.posts } }, { authorId: { in: made.users } }] } });
   await p.coupon.deleteMany({ where: { OR: [{ id: { in: made.coupons } }, { code: { startsWith: "QA" } , description: "QA test" }] } });
   await p.product.deleteMany({ where: { id: { in: made.products } } });

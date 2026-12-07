@@ -24,22 +24,41 @@ export const totpCodeSchema = z
   .toUpperCase()
   .regex(/^(\d{6}|[A-Z0-9]{10})$/, "Enter the 6-digit code or a backup code");
 
-export const checkoutSchema = z.object({
-  name: z.string().trim().min(2).max(80),
-  email,
-  phone: z.string().trim().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number"),
-  address: z.string().trim().min(8, "Enter your full address").max(300),
-  city: z.string().trim().min(2).max(60),
-  state: z.string().trim().min(2).max(60),
-  pincode: z.string().trim().regex(/^\d{6}$/, "Enter a 6-digit PIN code"),
-  notes: z.string().trim().max(300).optional(),
-  paymentMethod: z.enum(["COD", "UPI"]),
-  coupon: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,24}$/).optional(),
-  items: z
-    .array(z.object({ productId: z.string().cuid(), quantity: z.number().int().min(1).max(10) }))
-    .min(1, "Your cart is empty")
-    .max(30),
-});
+export const cartItemsSchema = z
+  .array(z.object({ productId: z.string().cuid(), quantity: z.number().int().min(1).max(10) }))
+  .min(1, "Your cart is empty")
+  .max(30);
+
+/** Phone as typed abroad, e.g. "+1 (415) 555-0100" → "+14155550100". */
+export const intlPhone = (p: string) => p.replace(/[\s().-]/g, "");
+
+// India: 10-digit mobile and 6-digit PIN code. Abroad: an international number (+ country code) and a postal code.
+export const checkoutSchema = z
+  .object({
+    name: z.string().trim().min(2).max(80),
+    email,
+    country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).default("IN"),
+    phone: z.string().trim().max(24),
+    address: z.string().trim().min(8, "Enter your full address").max(300),
+    city: z.string().trim().min(2).max(60),
+    state: z.string().trim().max(60).default(""),
+    pincode: z.string().trim().max(12),
+    notes: z.string().trim().max(300).optional(),
+    paymentMethod: z.enum(["COD", "UPI", "LINK"]),
+    coupon: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,24}$/).optional(),
+    items: cartItemsSchema,
+  })
+  .superRefine((d, ctx) => {
+    const india = d.country === "IN";
+    if (india ? !/^[6-9]\d{9}$/.test(d.phone) : !/^\+[1-9]\d{6,14}$/.test(intlPhone(d.phone))) {
+      ctx.addIssue({ code: "custom", path: ["phone"], message: "Enter a valid mobile number" });
+    }
+    if (india ? !/^\d{6}$/.test(d.pincode) : !/^[A-Za-z0-9][A-Za-z0-9 -]{1,10}$/.test(d.pincode)) {
+      ctx.addIssue({ code: "custom", path: ["pincode"], message: "Enter a valid postal code" });
+    }
+    if (india && d.state.length < 2) ctx.addIssue({ code: "custom", path: ["state"], message: "Choose your state" });
+  })
+  .transform((d) => (d.country === "IN" ? d : { ...d, phone: intlPhone(d.phone), pincode: d.pincode.toUpperCase() }));
 
 const imageUrl = z.string().regex(/^(\/uploads\/[a-f0-9]{32}\.(jpg|png|webp)|https:\/\/[^\s"'<>]+)$/, "Invalid image URL");
 
