@@ -1,11 +1,13 @@
 import { prisma } from "@/lib/db";
 import { formatDateTime } from "@/lib/format";
+import { requirePermission } from "@/lib/auth";
 
 export const metadata = { title: "Security log" };
 
 const DANGER = /failed|locked|revoked|disabled/;
 
 export default async function SecurityLog({ searchParams }: { searchParams: Promise<{ action?: string }> }) {
+  await requirePermission("security");
   const { action } = await searchParams;
   const day = new Date(Date.now() - 86_400_000);
   const [logs, failed24, locked, admins2fa, admins] = await Promise.all([

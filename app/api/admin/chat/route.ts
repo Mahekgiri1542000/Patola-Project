@@ -1,17 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { staffWith } from "@/lib/auth";
 import { toWire, type ChatFile, type ChatMeta } from "@/lib/chat";
 import { checkFiles, saveChatFiles } from "@/lib/chat-files";
 import { publish } from "@/lib/chat-bus";
 
 export const dynamic = "force-dynamic";
 
-async function admin() {
-  const u = await getCurrentUser();
-  return u && u.role === "ADMIN" && u.mfa ? u : null;
-}
+const admin = () => staffWith("chat");
 
 // GET                     → thread list
 // GET ?thread=id&after=   → messages in a thread

@@ -26,6 +26,9 @@ const P = {
   sound: <><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /></>,
   mute: <><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="m16 9 5 6M21 9l-5 6" /></>,
   check: <path d="m5 12 5 5 9-10" />,
+  blog: <><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" /><path d="m13.5 6.5 4 4" /><path d="M14 20h6" /></>,
+  staff: <><circle cx="12" cy="7.5" r="3.5" /><path d="M5 20.5a7 7 0 0 1 14 0" /><path d="m15.5 14.5 1.5 1.5 3-3" /></>,
+  roles: <><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z" /><circle cx="12" cy="10.5" r="2.2" /><path d="M8.5 16.5a3.8 3.8 0 0 1 7 0" /></>,
 } as const;
 
 export type IconName = keyof typeof P;

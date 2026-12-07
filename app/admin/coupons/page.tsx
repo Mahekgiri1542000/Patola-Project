@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { describeCoupon, formatDate, formatINR } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
 import { deleteCoupon, toggleCoupon } from "../actions";
+import { requirePermission } from "@/lib/auth";
 
 export const metadata = { title: "Coupons" };
 
@@ -15,6 +16,7 @@ function couponState(c: { active: boolean; startsAt: Date | null; endsAt: Date |
 }
 
 export default async function AdminCoupons({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
+  await requirePermission("coupons");
   const { saved } = await searchParams;
   const now = new Date();
   const [coupons, savings] = await Promise.all([

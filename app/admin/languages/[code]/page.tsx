@@ -5,10 +5,12 @@ import { builtinDict, EN, KEY_GROUP } from "@/lib/i18n";
 import { getAllLanguages } from "@/lib/i18n/server";
 import { LanguageSettings, LanguageToggle } from "../LanguageForms";
 import { ContentEditor, StringEditor } from "./Editors";
+import { requirePermission } from "@/lib/auth";
 
 export const metadata = { title: "Translate" };
 
 export default async function TranslatePage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ tab?: string }> }) {
+  await requirePermission("languages");
   const { code } = await params;
   const { tab } = await searchParams;
   const lang = (await getAllLanguages()).find((l) => l.code === code);

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { logoutAction } from "@/app/(store)/account/actions";
 import { Icon, type IconName } from "./icons";
 import { NotificationBell } from "./NotificationBell";
+import { allowed, can, SECTIONS } from "@/lib/permissions";
 
 export const NAV_COOKIE = "gp_admin_nav";
 
@@ -36,6 +37,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { href: "/admin/chat", label: "Live chat", icon: "chat", badge: "chats" },
     ],
   },
+  { title: "Content", items: [{ href: "/admin/blog", label: "Blog", icon: "blog" }] },
   {
     title: "Settings",
     items: [
@@ -44,8 +46,24 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { href: "/admin/security", label: "Security log", icon: "security" },
     ],
   },
+  {
+    title: "Team",
+    items: [
+      { href: "/admin/staff", label: "Staff", icon: "staff" },
+      { href: "/admin/roles", label: "Roles", icon: "roles" },
+    ],
+  },
 ];
 const ALL = GROUPS.flatMap((g) => g.items);
+
+/** The menu as this staff member's role allows (pages check again on the server). */
+function menuFor(perms: string[]) {
+  const ok = (href: string) => {
+    const s = SECTIONS.find((x) => x.href === href);
+    return !!s && allowed(perms, s.perm);
+  };
+  return GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => ok(i.href)) })).filter((g) => g.items.length);
+}
 const BADGE_HINT: Record<keyof Counts, string> = { orders: "pending", returns: "open", chats: "waiting" };
 
 const isActive = (path: string, href: string) => (href === "/admin" ? path === "/admin" : path.startsWith(href));
@@ -56,7 +74,7 @@ export function AdminShell({
   collapsed: initialCollapsed,
   children,
 }: {
-  admin: { name: string; email: string };
+  admin: { name: string; email: string; role: string | null; permissions: string[] };
   counts: Counts;
   collapsed: boolean;
   children: React.ReactNode;
@@ -68,7 +86,9 @@ export function AdminShell({
   // Badge counts start from the server and are refreshed by the notification bell.
   const [counts, setCounts] = useState(initialCounts);
 
-  const current = useMemo(() => [...ALL].reverse().find((i) => isActive(path, i.href)) ?? ALL[0], [path]);
+  const groups = useMemo(() => menuFor(admin.permissions), [admin.permissions]);
+  const mine = useMemo(() => groups.flatMap((g) => g.items), [groups]);
+  const current = useMemo(() => [...ALL].reverse().find((i) => isActive(path, i.href)) ?? mine[0] ?? ALL[0], [path, mine]);
   const isSubpage = path !== current.href;
   const initials = admin.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "A";
 
@@ -92,7 +112,7 @@ export function AdminShell({
 
   const nav = (compact: boolean) => (
     <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Admin">
-      {GROUPS.map((g) => (
+      {groups.map((g) => (
         <div key={g.title}>
           <p className={`mb-1.5 px-3 text-[10.5px] font-medium tracking-[0.12em] text-muted/80 uppercase ${compact ? "sr-only" : ""}`}>{g.title}</p>
           <ul className="space-y-0.5">
@@ -141,7 +161,7 @@ export function AdminShell({
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-medium">{admin.name}</p>
             <p className="flex items-center gap-1 text-[11px] text-[#1f6b35]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#2f9a52]" aria-hidden /> 2FA verified
+              <span className="h-1.5 w-1.5 rounded-full bg-[#2f9a52]" aria-hidden /> {admin.role ?? "Staff"} · 2FA
             </p>
           </div>
         )}
@@ -250,13 +270,13 @@ export function AdminShell({
         </main>
       </div>
 
-      {palette && <CommandPalette onClose={() => setPalette(false)} />}
+      {palette && <CommandPalette pages={mine} perms={admin.permissions} onClose={() => setPalette(false)} />}
     </div>
   );
 }
 
 /* ── Ctrl/Cmd + K: jump anywhere, or search orders and products ── */
-function CommandPalette({ onClose }: { onClose: () => void }) {
+function CommandPalette({ pages: allowedPages, perms, onClose }: { pages: Item[]; perms: string[]; onClose: () => void }) {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
@@ -264,22 +284,21 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
 
   const results = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const pages = ALL.map((i) => ({ label: i.label, hint: "Go to", href: i.href, icon: i.icon }));
+    const pages = allowedPages.map((i) => ({ label: i.label, hint: "Go to", href: i.href, icon: i.icon }));
     const actions = [
-      { label: "Add product", hint: "Action", href: "/admin/products/new", icon: "plus" as IconName },
-      { label: "New coupon", hint: "Action", href: "/admin/coupons/new", icon: "coupons" as IconName },
+      can(perms, "products") && { label: "Add product", hint: "Action", href: "/admin/products/new", icon: "plus" as IconName },
+      can(perms, "coupons") && { label: "New coupon", hint: "Action", href: "/admin/coupons/new", icon: "coupons" as IconName },
+      can(perms, "blog") && { label: "New blog post", hint: "Action", href: "/admin/blog/new", icon: "blog" as IconName },
       { label: "View store", hint: "Action", href: "/", icon: "store" as IconName },
-    ];
+    ].filter((a) => !!a);
     const list = [...pages, ...actions].filter((r) => !s || r.label.toLowerCase().includes(s));
     if (s) {
       const enc = encodeURIComponent(q.trim());
-      list.push(
-        { label: `Search orders for “${q.trim()}”`, hint: "Search", href: `/admin/orders?q=${enc}`, icon: "orders" },
-        { label: `Search products for “${q.trim()}”`, hint: "Search", href: `/admin/products?q=${enc}`, icon: "products" },
-      );
+      if (can(perms, "orders")) list.push({ label: `Search orders for “${q.trim()}”`, hint: "Search", href: `/admin/orders?q=${enc}`, icon: "orders" });
+      if (can(perms, "products")) list.push({ label: `Search products for “${q.trim()}”`, hint: "Search", href: `/admin/products?q=${enc}`, icon: "products" });
     }
     return list;
-  }, [q]);
+  }, [q, allowedPages, perms]);
 
   useEffect(() => input.current?.focus(), []);
   useEffect(() => setSel(0), [q]);

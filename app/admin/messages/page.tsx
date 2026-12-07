@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
 import { emailProvider, providerSetup, smsProvider } from "@/lib/messaging";
 import { otpMode } from "@/lib/otp";
@@ -34,7 +34,7 @@ function Setting({ label, value, ok, hint }: { label: string; value: string; ok:
 }
 
 export default async function MessagesPage({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireAdmin();
+  await requirePermission("messages");
   const sp = await searchParams;
   const where = {
     ...(sp.channel === "EMAIL" || sp.channel === "SMS" ? { channel: sp.channel } : {}),

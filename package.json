@@ -10,6 +10,8 @@
     "start:next": "next start",
     "db:push": "prisma db push",
     "db:seed": "node --env-file=.env --import tsx prisma/seed.ts",
+    "db:roles": "node --env-file=.env --import tsx prisma/roles-run.ts",
+    "test:e2e": "node --env-file=.env scripts/e2e-store-test.mjs",
     "setup": "prisma db push && npm run db:seed",
     "postinstall": "prisma generate"
   },

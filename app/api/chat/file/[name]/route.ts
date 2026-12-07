@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, staffWith } from "@/lib/auth";
 import type { ChatMeta } from "@/lib/chat";
 import { CHAT_FILE_TYPES, FILE_NAME_RE, readChatFile, type ChatFileExt } from "@/lib/chat-files";
 
@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 const notFound = () => new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 
-// GET /api/chat/file/{id}.{ext}: a chat attachment, only for the signed-in customer whose conversation it's in, or an admin.
+// GET /api/chat/file/{id}.{ext}: a chat attachment, only for the signed-in customer whose conversation it's in, or staff with the chat permission.
 export async function GET(_: Request, { params }: { params: Promise<{ name: string }> }) {
   const { name } = await params;
   const m = FILE_NAME_RE.exec(name);
@@ -15,7 +15,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ name: stri
   const [, id, ext] = m as unknown as [string, string, ChatFileExt];
 
   const user = await getCurrentUser();
-  const isAdmin = !!user && user.role === "ADMIN" && user.mfa;
+  const isAdmin = !!(await staffWith("chat"));
   if (!user) return notFound();
 
   // The message that carries the file: in one of the customer's own conversations (any conversation for admins).

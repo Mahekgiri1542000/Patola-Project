@@ -7,10 +7,12 @@ import { OrderStatusForm } from "@/components/admin/OrderStatusForm";
 import { ShipmentEventForm, ShipmentForm } from "@/components/admin/ShipmentForms";
 import { ReturnUpdateForm } from "@/components/admin/ReturnUpdateForm";
 import { deleteShipmentEvent } from "../../actions";
+import { requirePermission } from "@/lib/auth";
 
 export const metadata = { title: "Order" };
 
 export default async function AdminOrder({ params }: { params: Promise<{ id: string }> }) {
+  await requirePermission("orders");
   const { id } = await params;
   const order = await prisma.order.findUnique({
     where: { id },

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { requireAdmin } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { slugify } from "@/lib/format";
 import { recordShipmentEvent } from "@/lib/shipping";
 import { after } from "next/server";
@@ -34,7 +34,7 @@ function uniqueError(e: unknown) {
 // ---------------- Products ----------------
 
 export async function saveProduct(_: AdminFormState, fd: FormData): Promise<AdminFormState> {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("products");
   const raw = formToObject(fd);
   let images: unknown = [];
   try {
@@ -75,7 +75,7 @@ export async function saveProduct(_: AdminFormState, fd: FormData): Promise<Admi
 }
 
 export async function deleteProduct(fd: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("products");
   const id = String(fd.get("id") || "");
   const p = await prisma.product.findUnique({ where: { id }, include: { _count: { select: { orderItems: true } } } });
   if (!p) return;
@@ -91,7 +91,7 @@ export async function deleteProduct(fd: FormData) {
 }
 
 export async function quickStock(fd: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("products");
   const id = String(fd.get("id") || "");
   const stock = Number(fd.get("stock"));
   if (!Number.isInteger(stock) || stock < 0 || stock > 100_000) return;
@@ -103,7 +103,7 @@ export async function quickStock(fd: FormData) {
 // ---------------- Categories ----------------
 
 export async function saveCategory(_: AdminFormState, fd: FormData): Promise<AdminFormState> {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("categories");
   const parsed = categorySchema.safeParse(formToObject(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { id, slug, ...data } = parsed.data;
@@ -120,7 +120,7 @@ export async function saveCategory(_: AdminFormState, fd: FormData): Promise<Adm
 }
 
 export async function deleteCategory(_: AdminFormState, fd: FormData): Promise<AdminFormState> {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("categories");
   const id = String(fd.get("id") || "");
   const count = await prisma.product.count({ where: { categoryId: id } });
   if (count > 0) return { error: `Move or delete its ${count} products first.` };
@@ -133,7 +133,7 @@ export async function deleteCategory(_: AdminFormState, fd: FormData): Promise<A
 // ---------------- Orders ----------------
 
 export async function updateOrder(_: AdminFormState, fd: FormData): Promise<AdminFormState> {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("orders");
   const parsed = orderUpdateSchema.safeParse(formToObject(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { id, status, paymentStatus } = parsed.data;
@@ -174,7 +174,7 @@ export async function updateOrder(_: AdminFormState, fd: FormData): Promise<Admi
 // ---------------- Coupons ----------------
 
 export async function saveCoupon(_: AdminFormState, fd: FormData): Promise<AdminFormState> {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("coupons");
   const parsed = couponSchema.safeParse({
     ...formToObject(fd),
     showOnProduct: fd.get("showOnProduct") === "on",
@@ -207,7 +207,7 @@ export async function saveCoupon(_: AdminFormState, fd: FormData): Promise<Admin
 }
 
 export async function toggleCoupon(fd: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("coupons");
   const id = String(fd.get("id") || "");
   const c = await prisma.coupon.findUnique({ where: { id } });
   if (!c) return;
@@ -217,7 +217,7 @@ export async function toggleCoupon(fd: FormData) {
 }
 
 export async function deleteCoupon(fd: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("coupons");
   const id = String(fd.get("id") || "");
   const c = await prisma.coupon.findUnique({ where: { id }, include: { _count: { select: { orders: true } } } });
   if (!c) return;
@@ -231,7 +231,7 @@ export async function deleteCoupon(fd: FormData) {
 // ---------------- Shipments ----------------
 
 export async function saveShipment(_: AdminFormState, fd: FormData): Promise<AdminFormState> {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("orders");
   const parsed = shipmentSchema.safeParse(formToObject(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { id, courier, trackingNumber, trackingUrl } = parsed.data;
@@ -263,7 +263,7 @@ export async function saveShipment(_: AdminFormState, fd: FormData): Promise<Adm
 }
 
 export async function addShipmentEvent(_: AdminFormState, fd: FormData): Promise<AdminFormState> {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("orders");
   const parsed = shipmentEventSchema.safeParse(formToObject(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { id, status, location, note, occurredAt } = parsed.data;
@@ -278,7 +278,7 @@ export async function addShipmentEvent(_: AdminFormState, fd: FormData): Promise
 }
 
 export async function deleteShipmentEvent(fd: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("orders");
   const id = String(fd.get("id") || "");
   const ev = await prisma.shipmentEvent.delete({ where: { id } }).catch(() => null);
   if (ev) {
@@ -290,7 +290,7 @@ export async function deleteShipmentEvent(fd: FormData) {
 // ---------------- Returns & refunds ----------------
 
 export async function updateReturn(_: AdminFormState, fd: FormData): Promise<AdminFormState> {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("returns");
   const parsed = returnUpdateSchema.safeParse({ ...formToObject(fd), restock: fd.get("restock") === "on" });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { id, status, refundAmount, refundRef, adminNote, restock } = parsed.data;
@@ -334,7 +334,7 @@ export async function updateReturn(_: AdminFormState, fd: FormData): Promise<Adm
 // ---------------- Email & SMS ----------------
 
 export async function sendTestMessage(_: AdminFormState, _fd: FormData): Promise<AdminFormState> {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("messages");
   const { sendTestMessages } = await import("@/lib/notify");
   const r = await sendTestMessages();
   await audit("messages.test", { userId: admin.id, detail: `email=${r.email} sms=${r.sms}` });

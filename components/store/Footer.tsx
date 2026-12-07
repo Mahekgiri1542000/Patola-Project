@@ -23,6 +23,7 @@ export async function Footer() {
       [t("foot.p1"), "/#craft"],
       [t("foot.p2"), "/policies/shipping"],
       [t("foot.p3"), "/policies/returns"],
+      [t("nav.blog"), "/blog"],
     ]],
   ];
 

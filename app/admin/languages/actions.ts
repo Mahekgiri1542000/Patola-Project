@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { requireAdmin } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { EN, LANG_CODE } from "@/lib/i18n";
 import { CONTENT_FIELDS, invalidateI18n } from "@/lib/i18n/server";
 
@@ -25,7 +25,7 @@ const languageSchema = z.object({
 });
 
 export async function createLanguage(_: LangFormState, fd: FormData): Promise<LangFormState> {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("languages");
   const parsed = languageSchema.safeParse({
     code: fd.get("code"),
     name: fd.get("name"),
@@ -45,7 +45,7 @@ export async function createLanguage(_: LangFormState, fd: FormData): Promise<La
 }
 
 export async function updateLanguage(code: string, patch: { enabled?: boolean; name?: string; native?: string; dir?: "ltr" | "rtl"; latin?: boolean; sortOrder?: number }) {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("languages");
   const lang = await prisma.language.findUnique({ where: { code } });
   if (!lang) return { error: "Language not found." };
   if (code === "en" && patch.enabled === false) return { error: "English is the base language and can't be turned off." };
@@ -58,7 +58,7 @@ export async function updateLanguage(code: string, patch: { enabled?: boolean; n
 }
 
 export async function deleteLanguage(code: string) {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("languages");
   if (code === "en") return { error: "English is the base language and can't be deleted." };
   await prisma.$transaction([
     prisma.contentTranslation.deleteMany({ where: { lang: code } }),
@@ -73,7 +73,7 @@ const MAX_VALUE = 5000;
 
 /** Save interface strings. An empty value removes the override (falls back to built-in, then English). */
 export async function saveTranslations(code: string, entries: Record<string, string>) {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("languages");
   if (!(await prisma.language.findUnique({ where: { code } }))) return { error: "Language not found." };
 
   const valid = Object.entries(entries).filter(([k, v]) => k in EN && typeof v === "string" && v.length <= MAX_VALUE);
@@ -110,7 +110,7 @@ const contentRow = z
 
 /** Save translated product, category and coupon text. Empty value removes the translation. */
 export async function saveContent(code: string, rows: unknown[]) {
-  const admin = await requireAdmin();
+  const admin = await requirePermission("languages");
   if (code === "en") return { error: "English content is edited on the Products and Categories pages." };
   if (!(await prisma.language.findUnique({ where: { code } }))) return { error: "Language not found." };
   const parsed = z.array(contentRow).max(2000).safeParse(rows);

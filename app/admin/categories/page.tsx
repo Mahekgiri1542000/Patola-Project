@@ -1,9 +1,11 @@
 import { prisma } from "@/lib/db";
 import { CategoryRow, NewCategoryForm } from "@/components/admin/CategoryForms";
+import { requirePermission } from "@/lib/auth";
 
 export const metadata = { title: "Categories" };
 
 export default async function AdminCategories() {
+  await requirePermission("categories");
   const categories = await prisma.category.findMany({ orderBy: { sortOrder: "asc" }, include: { _count: { select: { products: true } } } });
   return (
     <div className="space-y-6">

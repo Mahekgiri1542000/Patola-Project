@@ -3,10 +3,12 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { formatDateTime, formatINR } from "@/lib/format";
 import { CouponForm } from "@/components/admin/CouponForm";
+import { requirePermission } from "@/lib/auth";
 
 export const metadata = { title: "Edit coupon" };
 
 export default async function EditCoupon({ params }: { params: Promise<{ id: string }> }) {
+  await requirePermission("coupons");
   const { id } = await params;
   const [coupon, categories] = await Promise.all([
     prisma.coupon.findUnique({ where: { id }, include: { orders: { orderBy: { createdAt: "desc" }, take: 10, select: { id: true, orderNumber: true, name: true, discount: true, total: true, createdAt: true, status: true } } } }),

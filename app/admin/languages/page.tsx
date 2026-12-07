@@ -3,10 +3,12 @@ import { prisma } from "@/lib/db";
 import { builtinDict, EN } from "@/lib/i18n";
 import { getAllLanguages } from "@/lib/i18n/server";
 import { LanguageToggle, NewLanguageForm } from "./LanguageForms";
+import { requirePermission } from "@/lib/auth";
 
 export const metadata = { title: "Languages" };
 
 export default async function AdminLanguages() {
+  await requirePermission("languages");
   const [languages, counts, content, products, categories] = await Promise.all([
     getAllLanguages(),
     prisma.translation.groupBy({ by: ["lang"], _count: true }),

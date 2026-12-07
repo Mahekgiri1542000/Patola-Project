@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "crypto";
+import { ensureRoles } from "./roles";
 
 const prisma = new PrismaClient();
 
@@ -52,6 +53,8 @@ async function main() {
     create: { email, name: "Store Admin", role: "ADMIN", passwordHash: await bcrypt.hash(password, 12) },
   });
   console.log(`✓ admin: ${email}`);
+  const roles = await ensureRoles(prisma);
+  console.log(`✓ ${roles.roles} staff roles (admin account is Super Admin)`);
 
   const catIds: Record<string, string> = {};
   for (const c of categories) {

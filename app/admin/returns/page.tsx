@@ -3,12 +3,14 @@ import { prisma } from "@/lib/db";
 import { RETURN_STATUSES, formatDateTime, formatINR } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ReturnUpdateForm } from "@/components/admin/ReturnUpdateForm";
+import { requirePermission } from "@/lib/auth";
 
 export const metadata = { title: "Returns & refunds" };
 
 const OPEN = ["REQUESTED", "APPROVED", "RECEIVED"];
 
 export default async function AdminReturns({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+  await requirePermission("returns");
   const { status } = await searchParams;
   const filter = status && (RETURN_STATUSES as readonly string[]).includes(status) ? status : null;
 

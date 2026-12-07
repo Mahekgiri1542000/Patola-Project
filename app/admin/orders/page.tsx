@@ -3,12 +3,14 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { formatDateTime, formatINR, ORDER_STATUSES } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
+import { requirePermission } from "@/lib/auth";
 
 export const metadata = { title: "Orders" };
 
 type SP = { status?: string; q?: string; from?: string; to?: string };
 
 export default async function AdminOrders({ searchParams }: { searchParams: Promise<SP> }) {
+  await requirePermission("orders");
   const sp = await searchParams;
   const status = ORDER_STATUSES.find((s) => s === sp.status);
   const from = sp.from ? new Date(sp.from) : undefined;

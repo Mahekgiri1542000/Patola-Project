@@ -1,9 +1,11 @@
 import { prisma } from "@/lib/db";
 import { formatDate, formatINR } from "@/lib/format";
+import { requirePermission } from "@/lib/auth";
 
 export const metadata = { title: "Customers" };
 
 export default async function AdminCustomers({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  await requirePermission("customers");
   const { q } = await searchParams;
   const [users, spend] = await Promise.all([
     prisma.user.findMany({

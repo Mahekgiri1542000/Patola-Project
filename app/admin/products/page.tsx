@@ -5,12 +5,14 @@ import { formatINR, parseImages } from "@/lib/format";
 import { ProductImage } from "@/components/PatolaArt";
 import { DeleteProductButton } from "@/components/admin/DeleteProductButton";
 import { quickStock } from "../actions";
+import { requirePermission } from "@/lib/auth";
 
 export const metadata = { title: "Products" };
 
 type SP = { q?: string; category?: string; stock?: string; saved?: string };
 
 export default async function AdminProducts({ searchParams }: { searchParams: Promise<SP> }) {
+  await requirePermission("products");
   const sp = await searchParams;
   const where: Prisma.ProductWhereInput = {
     ...(sp.q && { OR: [{ name: { contains: sp.q } }, { sku: { contains: sp.q } }] }),

@@ -2,7 +2,7 @@ import { randomBytes } from "crypto";
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { staffWith } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -16,8 +16,9 @@ function sniff(buf: Buffer): "jpg" | "png" | "webp" | null {
 }
 
 export async function POST(req: Request) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "ADMIN" || !user.mfa) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Product photos and blog cover images.
+  const user = (await staffWith("products")) ?? (await staffWith("blog"));
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");

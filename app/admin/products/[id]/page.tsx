@@ -3,10 +3,12 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { parseImages } from "@/lib/format";
 import { ProductForm } from "@/components/admin/ProductForm";
+import { requirePermission } from "@/lib/auth";
 
 export const metadata = { title: "Edit product" };
 
 export default async function EditProduct({ params }: { params: Promise<{ id: string }> }) {
+  await requirePermission("products");
   const { id } = await params;
   const [product, categories] = await Promise.all([
     prisma.product.findUnique({ where: { id } }),

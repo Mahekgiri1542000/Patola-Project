@@ -222,6 +222,9 @@ export function HeaderShell({ categories, user, logo }: Props) {
             <div className="flex items-center">
               <Link href="/shop" className={navLink(pathname === "/shop" && !activeCategory)}>{t("nav.shopAll")}</Link>
             </div>
+            <div className="flex items-center">
+              <Link href="/blog" className={navLink(pathname.startsWith("/blog"))}>{t("nav.blog")}</Link>
+            </div>
           </nav>
 
           <div className="flex items-center justify-end gap-1">
@@ -285,7 +288,8 @@ export function HeaderShell({ categories, user, logo }: Props) {
           <div className="mt-8 grid grid-cols-2 gap-3">
             <Link href={user ? "/account" : "/account/login"} className="btn btn-outline" tabIndex={menu ? 0 : -1}>{user ? t("nav.account") : t("nav.signIn")}</Link>
             <Link href="/cart" className="btn btn-primary" tabIndex={menu ? 0 : -1}>{t("nav.viewBag")}</Link>
-            <Link href="/track" className="btn btn-outline col-span-2" tabIndex={menu ? 0 : -1}>{t("nav.track")}</Link>
+            <Link href="/track" className="btn btn-outline" tabIndex={menu ? 0 : -1}>{t("nav.track")}</Link>
+            <Link href="/blog" className="btn btn-outline" tabIndex={menu ? 0 : -1}>{t("nav.blog")}</Link>
           </div>
         </nav>
       </div>

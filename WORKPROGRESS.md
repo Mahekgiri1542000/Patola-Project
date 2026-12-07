@@ -166,8 +166,50 @@ A modern back-office layout. It is scoped to the `.admin` class, so the storefro
     - B's messages go into their own conversation.
     - The home page shows the sign-in card when signed out and the message box when signed in.
 
+### Staff roles (added 7 Dec 2026)
+- **Super Admin** can do everything, and is the only role that can manage staff and roles. The store owner's account (ADMIN_EMAIL) is Super Admin.
+- Super Admins create **roles** at `/admin/roles`: a name, a description, and ticked sections (Dashboard, Orders, Returns, Coupons, Products, Categories, Customers, Live chat, Blog, Email & SMS, Languages, Security log).
+- Starter roles: **Product Keeper** (products and categories), **Order Manager** (dashboard, orders, returns, customers and chat), and **Blog Editor** (blog). They can be edited or deleted. Super Admin is locked.
+- **Adding staff** at `/admin/staff`: the person registers a normal account first, then a Super Admin adds them by email and picks a role. They must set up two-factor sign-in before the admin opens. Super Admins can change a role or remove access, which turns the person back into a customer and signs them out everywhere.
+- Safeguards:
+  - "Manage staff and roles" can't be ticked on any role, so a role can never grant itself more access.
+  - You can't change or remove your own access, and there's always at least one Super Admin.
+  - A role still held by staff can't be deleted.
+- How it's enforced:
+  - [lib/permissions.ts](lib/permissions.ts) holds the section list.
+  - `requirePermission()` in [lib/auth.ts](lib/auth.ts) is called at the top of every admin page and every admin action.
+  - `staffWith()` is used in the admin APIs: chat, the chat socket ticket, uploads, chat files and the notification bell.
+  - The role is read from the database on every request, so changes apply on the next click.
+  - The menu, Ctrl+K palette, sidebar badges and bell alerts only show what the role covers.
+  - Opening a section you don't have takes you to your own first section.
+- Database: `AdminRole`, and `User.adminRoleId`. On an existing database, run `npm run db:roles` once to create the starter roles and make the existing admin Super Admin. The seed does this too.
+
+### Blog (added 7 Dec 2026)
+- `/blog` is the "Journal": a large lead story plus a grid of posts. `/blog/{slug}` shows one post with its cover, reading time, author, tags and "More stories".
+- The header, phone menu and footer link to it. The page text is in English, Hindi and Gujarati; the posts themselves are written in one language.
+- Admin → Blog (`/admin/blog`) is for staff with the Blog permission, such as the Blog Editor:
+  - List with All / Published / Drafts tabs.
+  - Editor with title, web address, tags, summary, cover image upload, pictures inside the post, a Write/Preview toggle and a formatting guide.
+  - Save draft, Publish, Update, Unpublish, and Delete with a confirmation step.
+- Formatting is simple: `## heading`, `**bold**`, `*italic*`, `[link](https://…)`, `- list`, `1. list`, `> quote` and `![caption](image)`.
+- [components/blog/BlogBody.tsx](components/blog/BlogBody.tsx) turns this into page elements, never raw HTML. A `<script>` in a post shows as text, and `javascript:` links are dropped. Links can only go to https, mailto or the site's own pages.
+- Drafts are never public. Database: `BlogPost`.
+
 ### Security
 Firewall, rate limits, CSRF check, CSP nonce, account lockout, 2FA, an audit log and magic-byte checks on image uploads. Details are in the README.
+
+### Full store test, `npm run test:e2e` (added 7 Dec 2026)
+- [scripts/e2e-store-test.mjs](scripts/e2e-store-test.mjs) runs **83 checks**. It submits the real forms the way a browser without JavaScript does, against a dev server on :3001 with email and SMS switched off. The command is at the top of the file.
+- Last run: **83/83 passed**. It covers:
+  - All store pages.
+  - Admin: category create and rename; product create, edit, discount badge and quick stock; coupon create; a used coupon can only be paused.
+  - Checkout with a 10% coupon: totals, stock taken off and coupon use counted. A second use is refused.
+  - Order handling: confirm and mark paid, shipment and tracking number, the "delivered" event, and the customer's timeline.
+  - Return requested, approved, received, then refunded with the stock put back.
+  - Roles: create a role, edit sections, add staff, and the 2FA requirement. The Product Keeper is blocked from 7 other sections and a replayed order form, and sees no order or chat alerts. The Blog Editor drafts, publishes and unpublishes, can't make staff, and script and `javascript:` content is neutralised.
+  - Super Admin safeguards, and removed staff being signed out.
+- All test records are deleted afterwards. The security log keeps its "QA" entries, as a log should.
+- Note: an older test customer, `qa.customer@example.test`, with 2 orders from 3–4 Dec is still in the database from earlier testing. Delete it from the database if you don't want it.
 
 ---
 

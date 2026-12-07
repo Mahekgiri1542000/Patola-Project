@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { ProductForm } from "@/components/admin/ProductForm";
+import { requirePermission } from "@/lib/auth";
 
 export const metadata = { title: "New product" };
 
 export default async function NewProduct() {
+  await requirePermission("products");
   const categories = await prisma.category.findMany({ orderBy: { sortOrder: "asc" }, select: { id: true, name: true } });
   return (
     <div className="space-y-6">

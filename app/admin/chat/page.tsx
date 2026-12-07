@@ -1,10 +1,10 @@
-import { requireAdmin } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { ChatConsole } from "./ChatConsole";
 
 export const metadata = { title: "Live chat" };
 
 export default async function AdminChatPage({ searchParams }: { searchParams: Promise<{ thread?: string }> }) {
-  await requireAdmin();
+  await requirePermission("chat");
   const { thread } = await searchParams;
   return (
     <div className="space-y-6">

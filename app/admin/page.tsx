@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { formatDateTime, formatINR, ORDER_STATUSES } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
 import { RevenueChart, Sparkline } from "@/components/admin/RevenueChart";
@@ -67,7 +67,7 @@ function CardHead({ title, sub, action }: { title: string; sub?: string; action?
 }
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-  const [admin, sp] = await Promise.all([requireAdmin(), searchParams]);
+  const [admin, sp] = await Promise.all([requirePermission("dashboard"), searchParams]);
   const range: Range = (RANGES as readonly number[]).includes(Number(sp.range)) ? (Number(sp.range) as Range) : 30;
 
   const now = new Date();
