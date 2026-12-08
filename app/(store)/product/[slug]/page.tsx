@@ -244,7 +244,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                 [t("product.shipTitle"), t("product.shipBody")],
                 [t("product.careTitle"), t("product.careBody")],
               ].map(([title, body], i) => (
-                <details key={title} className="group/acc" open={i === 0}>
+                // One shared name makes these an exclusive accordion (like an FAQ): opening one closes the others.
+                // The first starts open.
+                <details key={title} name="product-info" className="product-acc group/acc" open={i === 0}>
                   <summary className="flex cursor-pointer list-none items-center justify-between py-5 font-mono text-[13px] tracking-[0.14em] uppercase">
                     {title}
                     <span className="text-base transition-transform duration-500 group-open/acc:rotate-45">+</span>

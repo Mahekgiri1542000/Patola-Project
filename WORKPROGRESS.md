@@ -33,6 +33,9 @@ For setup, the security design and the go-live checklist, read [README.md](READM
 ### Admin notification pop-ups (7 Dec 2026)
 - New-notification toasts showed at the top of the screen, half cut off and covering the search bar. The bell sits in the admin top bar, which uses `backdrop-blur`, and a backdrop-filter makes `position: fixed` children position against that bar instead of the window. The toasts now render into `<body>` with `createPortal` ([components/admin/NotificationBell.tsx](components/admin/NotificationBell.tsx)), so they sit at the bottom-right as intended. Type-checked. Not yet seen live: another session's payment work was half-done in the shared tree, so the app couldn't run at the time.
 
+### Product page: info sections as an FAQ-style accordion (8 Dec 2026)
+- "About this piece", "Shipping & returns" and "Care" on the product page ([page.tsx](app/(store)/product/[slug]/page.tsx)) are now an exclusive accordion. They share `name="product-info"` on `<details>`, the built-in HTML way, so opening one closes the others; the first starts open. They slide open and shut where the browser supports `::details-content` + `interpolate-size` (`.product-acc` in globals.css); elsewhere they simply open. Checked live: 100 → 010 → 001.
+
 ### Home page: craft-words band under the hero (8 Dec 2026)
 - The marquee under the hero ([VelocityMarquee.tsx](components/motion/VelocityMarquee.tsx)) is now a woven band:
   - Ikat borders top and bottom (`.ikat-band`).
