@@ -33,6 +33,9 @@ For setup, the security design and the go-live checklist, read [README.md](READM
 ### Admin notification pop-ups (7 Dec 2026)
 - New-notification toasts showed at the top of the screen, half cut off and covering the search bar. The bell sits in the admin top bar, which uses `backdrop-blur`, and a backdrop-filter makes `position: fixed` children position against that bar instead of the window. The toasts now render into `<body>` with `createPortal` ([components/admin/NotificationBell.tsx](components/admin/NotificationBell.tsx)), so they sit at the bottom-right as intended. Type-checked. Not yet seen live: another session's payment work was half-done in the shared tree, so the app couldn't run at the time.
 
+### Clipped italic headline (8 Dec 2026)
+- The tail of the italic "g" in the hero's "generations." was cut off. Headings with `data-split` rise line by line out of masks that GSAP SplitText creates with `overflow: clip`. The masks now get the class `split-line-mask` (`linesClass: "split-line"` in [MotionRoot.tsx](components/motion/MotionRoot.tsx)), with 0.08/0.14/0.26em padding cancelled by negative margins ([globals.css](app/globals.css)), so overhangs and descenders show without moving the layout. Lines start at `yPercent: 135` so nothing peeks out before rising. Checked on the live site. This applies to every split heading (product names, section titles).
+
 ### Accessibility check with the ui-ux-pro-max skill (8 Dec 2026)
 - The `ui-ux-pro-max` skill (installed at user level, `~/.claude/skills/`) suggested a "Feature-Rich Showcase / Liquid Glass" design system with Cormorant + Montserrat. Liquid Glass is meant for Apple app chrome; a narrower search returned "Editorial Grid / Magazine" for luxury fashion, which is what the store already uses, so the look was kept.
 - Contrast checked for the store's real colour pairs; all body pairs pass 4.5:1. Fixed:

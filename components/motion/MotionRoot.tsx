@@ -38,10 +38,13 @@ function animate(el: HTMLElement, reduced: boolean): (() => void) | void {
     const split = SplitText.create(el, {
       type: "lines",
       mask: "lines",
+      // The masks get "split-line-mask" (globals.css): extra room so italic tails and descenders
+      // (the "g" of "generations.") are not cut off by the mask's overflow: clip.
+      linesClass: "split-line",
       autoSplit: true,
       onSplit: (self) =>
         gsap.from(self.lines, {
-          yPercent: 110,
+          yPercent: 135, // starts below the padded mask, so nothing peeks out before it rises
           rotate: 2,
           duration: 1.25,
           ease: "expo.out",

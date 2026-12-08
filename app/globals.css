@@ -321,7 +321,9 @@
 /* Rotating circular badge */
 @keyframes spin-slow { to { transform: rotate(360deg); } }
 
-.split-line { overflow: hidden; padding-bottom: 0.08em; margin-bottom: -0.08em; }
+/* Line masks of [data-split] headings. SplitText clips each line; the padding (cancelled by the negative
+   margins, so layout doesn't move) gives italic overhangs and descenders room to show. */
+.split-line-mask { padding: 0.08em 0.14em 0.26em; margin: -0.08em -0.14em -0.26em; }
 
 /* Marquee: the track holds two identical copies and slides by one */
 .marquee-track { display: flex; width: max-content; will-change: transform; }
