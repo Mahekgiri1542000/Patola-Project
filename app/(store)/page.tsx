@@ -2,7 +2,8 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { getT, localizeCategories, localizeProducts } from "@/lib/prefs";
 import type { DictKey } from "@/lib/i18n";
-import { PatolaArt } from "@/components/PatolaArt";
+import { PatolaArt, paletteFromText } from "@/components/PatolaArt";
+import { Money } from "@/components/prefs/PrefsProvider";
 import { ProductCard } from "@/components/store/ProductCard";
 import { cookies } from "next/headers";
 import { LoomCanvas } from "@/components/three/LoomCanvas";
@@ -30,8 +31,8 @@ const SWATCHES: [DictKey, string, number][] = [
   ["clr.mehendi", "Mehendi", 5],
 ];
 
-// Column span of the "explore" tile after 1, 2 or 3 cards (2 columns on phones, 4 from md up).
-const FILL = ["col-span-2 md:col-span-4", "col-span-1 md:col-span-3", "col-span-2 md:col-span-2", "col-span-1"];
+// Column span of the "on the loom" card after 1 or 2 pieces in a collection row (3 columns from lg up).
+const LOOM_SPAN = ["", "sm:col-span-1 lg:col-span-2", "sm:col-span-2 lg:col-span-1"];
 
 const QUOTES: [DictKey, string, string][] = [
   ["rev1", "Riya", "Mumbai"],
@@ -59,10 +60,13 @@ export default async function HomePage() {
   const raw = await prisma.category.findMany({
     orderBy: { sortOrder: "asc" },
     include: {
-      products: { where: { active: true }, take: 4, orderBy: { createdAt: "desc" }, select: cardSelect },
+      products: { where: { active: true }, take: 3, orderBy: { createdAt: "desc" }, select: cardSelect },
       _count: { select: { products: { where: { active: true } } } },
     },
   });
+  // Lowest price per collection, for the "from" figure beside each row
+  const mins = await prisma.product.groupBy({ by: ["categoryId"], where: { active: true }, _min: { price: true } });
+  const fromPrice = new Map(mins.map((m) => [m.categoryId, m._min.price ?? 0]));
   // Admin-entered translations win; otherwise the built-in names for the original categories; otherwise English.
   const categories = await Promise.all(
     (await localizeCategories(raw)).map(async (c) => ({ ...c, products: await localizeProducts(c.products) })),
@@ -203,39 +207,98 @@ export default async function HomePage() {
         </ul>
       </section>
 
-      {/* ── A row of products for each collection ─────────────── */}
+      {/* ── A spread for each collection ─────────────────────────
+          Magazine-style: a sticky panel (number, title, colours woven, pieces / from, button) beside the pieces,
+          set in a staggered rhythm. Rows alternate sides; each takes its accent from its own pieces' colours.
+          On phones the pieces become a swipeable rail. */}
       {categories
         .map((c, idx) => ({ c, idx }))
         .filter(({ c }) => c.products.length > 0)
-        .map(({ c, idx }, i) => (
-          <section key={c.id} className={`border-b border-line ${i % 2 ? "bg-paper" : ""}`}>
-            <div className="mx-auto max-w-[1400px] px-5 py-20 md:px-8 md:py-24">
-              <SectionHead title={cat(c)} sub={catDesc(c, idx)} />
-              <div className="grid grid-cols-2 gap-x-5 gap-y-12 md:grid-cols-4 md:gap-x-8">
-                {c.products.map((p, i) => <ProductCard key={p.id} p={p} index={i} />)}
-                {/* Fewer than four pieces: one "explore" tile fills the rest of the row instead of leaving a gap */}
-                {c.products.length < 4 && (
-                  <Link
-                    href={`/shop?category=${c.slug}`}
-                    className={`group relative flex aspect-[4/5] flex-col items-center justify-center overflow-hidden bg-maroon-dark p-6 text-center text-ivory md:aspect-auto ${FILL[c.products.length]}`}
-                    data-reveal
-                  >
-                    <PatolaArt seed={`more-${c.slug}`} palette={idx} className="absolute inset-0 h-full w-full opacity-25 transition-transform duration-[1.2s] ease-[var(--ease-out-expo)] group-hover:scale-105" />
-                    <span className="relative font-display text-[clamp(1.5rem,2.4vw,2.25rem)] leading-tight">{t("row.more")}</span>
-                    <span className="relative mt-3 max-w-xs text-[15px] text-ivory/80">{t("row.moreSub")}</span>
-                    <span className="btn btn-light relative mt-6">{t("row.explore")} →</span>
-                  </Link>
-                )}
+        .map(({ c, idx }, i) => {
+          const flip = i % 2 === 1;
+          const grounds = [...new Set(c.products.map((p) => paletteFromText(p.color ?? `${p.slug} ${p.name}`)?.[0]).filter((x): x is string => !!x))];
+          const accent = grounds[0] ?? "#7a1a22";
+          const num = String(i + 1).padStart(2, "0");
+          return (
+            <section key={c.id} className={`relative overflow-x-clip border-b border-line ${flip ? "bg-paper" : ""}`}>
+              {/* Big woven numeral behind the spread, in the collection's own colour */}
+              <span
+                aria-hidden
+                className={`pointer-events-none absolute -top-10 select-none font-display text-[clamp(12rem,26vw,24rem)] leading-none opacity-[0.07] ${flip ? "-left-6" : "-right-6"}`}
+                style={{ color: accent }}
+              >
+                {num}
+              </span>
+
+              <div className="relative mx-auto grid max-w-[1400px] gap-10 px-5 py-20 md:px-8 md:py-28 lg:grid-cols-12 lg:gap-14">
+                <header className={`lg:col-span-4 ${flip ? "lg:order-last" : ""}`}>
+                  <div className="lg:sticky lg:top-32">
+                    <p className="eyebrow flex items-center gap-3" data-reveal>
+                      <span className="font-display text-[22px] tracking-normal text-maroon not-italic">{num}</span>
+                      <span className="h-px w-10" style={{ background: accent }} aria-hidden />
+                      {t("col.eyebrow")}
+                    </p>
+                    <h2 key={cat(c)} className="section-title mt-4" data-split>{cat(c)}</h2>
+                    <p className="mt-5 max-w-sm text-muted" data-reveal>{catDesc(c, idx)}</p>
+
+                    {grounds.length > 0 && (
+                      <div className="mt-7 flex items-center gap-3" data-reveal>
+                        <span className="text-[13px] tracking-[0.1em] text-muted uppercase">{t("row.wovenIn")}</span>
+                        <span className="flex -space-x-1.5">
+                          {grounds.map((g) => (
+                            <span key={g} className="h-6 w-6 rotate-45 border-2 border-ivory shadow-sm" style={{ background: g }} aria-hidden />
+                          ))}
+                        </span>
+                      </div>
+                    )}
+
+                    <dl className="mt-8 grid max-w-sm grid-cols-2 border-y border-line" data-reveal>
+                      <div className="py-4 pr-4">
+                        <dt className="text-[13px] tracking-[0.1em] text-muted uppercase">{t("row.pieces")}</dt>
+                        <dd className="mt-1 font-display text-4xl text-maroon">{c._count.products}</dd>
+                      </div>
+                      <div className="border-l border-line py-4 pl-5">
+                        <dt className="text-[13px] tracking-[0.1em] text-muted uppercase">{t("card.from")}</dt>
+                        <dd className="mt-1 font-display text-4xl text-maroon"><Money inr={fromPrice.get(c.id) ?? 0} /></dd>
+                      </div>
+                    </dl>
+
+                    <Link href={`/shop?category=${c.slug}`} className="btn btn-primary mt-8" data-reveal data-magnetic>
+                      {t("row.viewAll", { name: cat(c) })} →
+                    </Link>
+                  </div>
+                </header>
+
+                <div className="lg:col-span-8">
+                  <div className="-mx-5 flex snap-x snap-mandatory items-start gap-5 overflow-x-auto px-5 pb-4 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3 lg:gap-8">
+                    {c.products.map((p, k) => (
+                      <ProductCard key={p.id} p={p} index={k} className={`w-[72%] shrink-0 snap-start sm:w-auto ${k % 3 === 1 ? "lg:mt-20" : ""}`} />
+                    ))}
+                    {/* A short collection: a light "on the loom" card keeps the rhythm instead of an empty gap */}
+                    {c.products.length < 3 && (
+                      <Link
+                        href={`/shop?category=${c.slug}`}
+                        className={`group relative flex aspect-[4/5] w-[72%] shrink-0 snap-start flex-col items-center justify-center overflow-hidden border border-dashed p-8 text-center sm:w-auto lg:aspect-auto lg:min-h-[420px] lg:self-stretch ${LOOM_SPAN[c.products.length]} ${c.products.length === 1 ? "lg:mt-20" : ""}`}
+                        style={{ borderColor: accent }}
+                        data-reveal
+                      >
+                        <PatolaArt seed={`loom-${c.slug}`} colors={c.products[0].color} className="absolute inset-0 h-full w-full opacity-[0.08] transition-transform duration-[1.2s] ease-[var(--ease-out-expo)] group-hover:scale-105" />
+                        {/* A shuttle crossing the warp */}
+                        <svg width="64" height="40" viewBox="0 0 64 40" aria-hidden className="relative text-maroon">
+                          {[8, 16, 24, 32, 40, 48, 56].map((x) => <path key={x} d={`M${x} 2v36`} stroke="currentColor" strokeOpacity="0.35" />)}
+                          <g className="loom-shuttle"><path d="M2 20c6-5 14-5 20 0-6 5-14 5-20 0Z" fill="var(--color-marigold)" /><path d="M6 20h12" stroke="currentColor" /></g>
+                        </svg>
+                        <span className="relative mt-6 font-display text-[clamp(1.6rem,2.4vw,2.2rem)] leading-tight text-maroon">{t("row.more")}</span>
+                        <span className="relative mt-3 max-w-xs text-[15px] text-muted">{t("row.moreSub")}</span>
+                        <span className="link-line relative mt-6 text-[15px] font-medium text-teal">{t("row.explore")} →</span>
+                      </Link>
+                    )}
+                  </div>
+                </div>
               </div>
-              <div className="mt-12 flex justify-center md:justify-end" data-reveal>
-                <Link href={`/shop?category=${c.slug}`} className="link-line group/v inline-flex items-center gap-2 text-[15px] font-medium text-teal">
-                  {t("row.viewAll", { name: cat(c) })} ({c._count.products})
-                  <span aria-hidden className="transition-transform duration-500 group-hover/v:translate-x-1">→</span>
-                </Link>
-              </div>
-            </div>
-          </section>
-        ))}
+            </section>
+          );
+        })}
 
       {/* ── Shop by colour: woven diamonds that open into circles ── */}
       <section className="overflow-hidden bg-maroon-dark text-ivory">
