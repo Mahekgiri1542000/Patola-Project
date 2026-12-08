@@ -33,6 +33,9 @@ For setup, the security design and the go-live checklist, read [README.md](READM
 ### Admin notification pop-ups (7 Dec 2026)
 - New-notification toasts showed at the top of the screen, half cut off and covering the search bar. The bell sits in the admin top bar, which uses `backdrop-blur`, and a backdrop-filter makes `position: fixed` children position against that bar instead of the window. The toasts now render into `<body>` with `createPortal` ([components/admin/NotificationBell.tsx](components/admin/NotificationBell.tsx)), so they sit at the bottom-right as intended. Type-checked. Not yet seen live: another session's payment work was half-done in the shared tree, so the app couldn't run at the time.
 
+### Footer alignment (8 Dec 2026)
+- The footer's "We ship with" group sat left-aligned in the right half of the accept/ship strip, leaving a gap at the right. It's now right-aligned from md up (`md:justify-end` on the second group, [Footer.tsx](components/store/Footer.tsx)), so it ends at the divider's edge. Checked on the live site.
+
 ### Clipped italic headline (8 Dec 2026)
 - The tail of the italic "g" in the hero's "generations." was cut off. Headings with `data-split` rise line by line out of masks that GSAP SplitText creates with `overflow: clip`. The masks now get the class `split-line-mask` (`linesClass: "split-line"` in [MotionRoot.tsx](components/motion/MotionRoot.tsx)), with 0.08/0.14/0.26em padding cancelled by negative margins ([globals.css](app/globals.css)), so overhangs and descenders show without moving the layout. Lines start at `yPercent: 135` so nothing peeks out before rising. Checked on the live site. This applies to every split heading (product names, section titles).
 

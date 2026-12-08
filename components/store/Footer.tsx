@@ -102,9 +102,10 @@ export async function Footer() {
 
         {/* What we accept and who delivers: plain text badges (no copied brand logos) */}
         <div className="grid gap-6 border-t border-ivory/15 py-8 text-[13px] md:grid-cols-2">
-          {[[t("foot.weAccept"), accepts, <><rect key="c1" x="3" y="6" width="18" height="12" rx="2" /><path key="c2" d="M3 10h18M7 15h3" /></>], [t("foot.weShip"), ships, <><path key="s1" d="M3 6h11v10H3z" /><path key="s2" d="M14 9h4l3 3.5V16h-7" /><circle key="s3" cx="7" cy="17.5" r="1.8" /><circle key="s4" cx="17" cy="17.5" r="1.8" /></>]].map(([title, items, icon]) =>
+          {[[t("foot.weAccept"), accepts, <><rect key="c1" x="3" y="6" width="18" height="12" rx="2" /><path key="c2" d="M3 10h18M7 15h3" /></>], [t("foot.weShip"), ships, <><path key="s1" d="M3 6h11v10H3z" /><path key="s2" d="M14 9h4l3 3.5V16h-7" /><circle key="s3" cx="7" cy="17.5" r="1.8" /><circle key="s4" cx="17" cy="17.5" r="1.8" /></>]].map(([title, items, icon], i) =>
             (items as string[]).length ? (
-              <div key={title as string} className="flex flex-wrap items-center gap-2">
+              // The second group ("We ship with") lines up with the right edge, like "Back to top" below it
+              <div key={title as string} className={`flex flex-wrap items-center gap-2 ${i === 1 ? "md:justify-end" : ""}`}>
                 <span className="mr-1 flex items-center gap-2 tracking-[0.1em] text-ivory/60 uppercase">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="text-marigold">{icon as React.ReactNode}</svg>
                   {title as string}
