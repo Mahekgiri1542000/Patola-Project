@@ -241,7 +241,7 @@ export function HeaderShell({ categories, user, logo }: Props) {
             <Link href="/wishlist" aria-label={wish.length ? `${t("nav.wishlist")} (${wish.length})` : t("nav.wishlist")} className="relative hidden h-10 w-10 place-items-center transition-colors hover:text-maroon sm:grid">
               <HeartIcon size={20} filled={wish.length > 0} />
               {wish.length > 0 && (
-                <span className="absolute right-0.5 top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-teal px-1 text-[11px] font-semibold leading-none text-ivory">{wish.length}</span>
+                <span className="absolute right-0.5 top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-teal px-1 text-[12px] font-semibold leading-none text-ivory">{wish.length}</span>
               )}
             </Link>
             <Link href={user ? "/account" : "/account/login"} aria-label={user ? `${t("nav.account")} (${user.firstName})` : t("nav.signIn")} className="hidden h-10 w-10 place-items-center transition-colors hover:text-maroon sm:grid">

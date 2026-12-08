@@ -62,6 +62,7 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
                     <div>
                       <Link href={`/admin/products/${p.id}`} className="font-medium hover:text-maroon">{p.name}</Link>
                       <p className="text-xs text-muted">
+                        {parseImages(p.images).length < 3 && p.type !== "GROUPED" && <span className="mr-1 rounded bg-marigold-soft px-1.5 py-0.5 text-[10px] font-semibold text-[#7a5300] uppercase" title="Add a full drape, a weave close-up and the pallu">{parseImages(p.images).length}/3 photos</span>}
                         {p.type !== "SIMPLE" && <span className="mr-1 rounded bg-teal-soft px-1.5 py-0.5 text-[10px] font-semibold text-teal uppercase">{p.type === "BUNDLE" ? "Bundle" : "Group"}</span>}
                         {p.sku} · {p._count.orderItems} orders
                       </p>

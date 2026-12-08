@@ -25,7 +25,7 @@ export function OrderProgress({ status, compact = false }: { status: string; com
               />
               {i < STEPS.length - 1 && <span className={`h-px flex-1 ${i < at ? "bg-maroon" : "bg-ink/15"}`} />}
             </div>
-            <p className={`mt-2.5 font-mono tracking-[0.1em] uppercase ${compact ? "text-[9px]" : "text-[13px]"} ${done ? "text-ink" : "text-muted/70"}`}>
+            <p className={`mt-2.5 font-mono tracking-[0.1em] uppercase ${compact ? "text-[12px]" : "text-[13px]"} ${done ? "text-ink" : "text-muted/70"}`}>
               {t(`orders.step.${key}`)}
             </p>
           </li>

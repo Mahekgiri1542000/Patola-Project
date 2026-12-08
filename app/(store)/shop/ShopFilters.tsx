@@ -40,7 +40,7 @@ function Section({ title, badge, children, open = true }: { title: string; badge
       <summary className="flex cursor-pointer list-none items-center justify-between font-mono text-[13px] tracking-[0.16em] uppercase [&::-webkit-details-marker]:hidden">
         <span className="flex items-center gap-2">
           {title}
-          {!!badge && <span className="grid h-4 min-w-4 place-items-center rounded-full bg-maroon px-1 text-[9px] tracking-normal text-ivory">{badge}</span>}
+          {!!badge && <span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-maroon px-1 text-[12px] tracking-normal text-ivory">{badge}</span>}
         </span>
         <svg {...ico} className="transition-transform duration-300 group-open/s:rotate-180"><path d="m6 9 6 6 6-6" /></svg>
       </summary>

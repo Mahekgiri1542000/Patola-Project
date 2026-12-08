@@ -89,7 +89,19 @@ export function formatMoney(inr: number, cur: Cur) {
     f = new Intl.NumberFormat(cur === "INR" ? "en-IN" : "en-US", { style: "currency", currency: cur, maximumFractionDigits: 0 });
     fmtCache.set(cur, f);
   }
-  return f.format(Math.round(inr * c.rate));
+  return f.format(cur === "INR" ? Math.round(inr) : cleanPrice(inr * c.rate));
+}
+
+/**
+  Other currencies are estimates (orders are charged in rupees), so show clean shop-style numbers
+  instead of raw conversions: 100–999 round up to the next price ending in 9 ($254 → $259),
+  from 1,000 up to the next 10 ($2,183 → $2,190); under 100 just up to a whole number ($29.40 → $30).
+*/
+export function cleanPrice(v: number) {
+  if (v <= 0) return 0;
+  if (v < 100) return Math.ceil(v); // small amounts (e.g. delivery): just a whole number
+  const nine = Math.ceil((v + 1) / 10) * 10 - 1;
+  return nine < 1000 ? nine : Math.ceil(v / 10) * 10;
 }
 
 /** Language codes: 2–3 letters, optionally a region ("pt-BR"). */

@@ -230,8 +230,8 @@ export function PendingFiles({ files, onRemove, removeLabel }: { files: File[]; 
             <PdfIcon className="h-10 w-8 text-maroon" />
           )}
           <span className="max-w-[110px]">
-            <span className="block truncate text-[11.5px]">{f.name}</span>
-            <span className="block text-[10.5px] text-muted">{fileSize(f.size)}</span>
+            <span className="block truncate text-[12px]">{f.name}</span>
+            <span className="block text-[12px] text-muted">{fileSize(f.size)}</span>
           </span>
           <button
             type="button"
@@ -285,7 +285,7 @@ export function MessageFiles({ files, local, align = "start", downloadLabel }: {
                 <PdfIcon className="h-10 w-8 shrink-0 text-maroon" />
                 <span className="min-w-0">
                   <span className="block truncate text-[12.5px]">{f.name}</span>
-                  <span className="block text-[11px] text-muted">{fileSize(f.size)} · {downloadLabel}</span>
+                  <span className="block text-[12px] text-muted">{fileSize(f.size)} · {downloadLabel}</span>
                 </span>
               </a>
             )}

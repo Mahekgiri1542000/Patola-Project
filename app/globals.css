@@ -49,13 +49,15 @@
   }
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
-    font-weight: 400;
-    font-optical-sizing: auto; /* Fraunces gets finer as it gets bigger */
-    font-variation-settings: "SOFT" 100; /* "Fraunces Soft": fully rounded, warm serifs */
-    letter-spacing: -0.02em;
+    font-weight: 500; /* Cormorant is light; 500 is its regular weight for headings */
+    letter-spacing: -0.01em;
     text-wrap: balance; /* even line lengths, no one-word last lines */
     line-height: 1;
   }
+  /* Cormorant's lowercase is small (x-height ~0.40 of the size). Scaling it to 0.45 makes Latin headings
+     ~12% larger without touching every size (the home hero reads ~76px). Not for Hindi/Gujarati pages,
+     whose heading fonts are already full-size. */
+  [data-script="latin"] :is(h1, h2, h3, .font-display) { font-size-adjust: ex-height 0.45; }
   p { text-wrap: pretty; } /* avoids a lone word on the last line */
   ::selection { background: var(--color-maroon); color: var(--color-ivory); }
   /* Keyboard focus: teal on light grounds (7:1); gold on the dark maroon/ink sections, where teal would vanish.

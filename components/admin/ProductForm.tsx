@@ -194,12 +194,18 @@ export function ProductForm({ product, categories, choices, partOfSomething }: {
 
         <section className="card space-y-4 p-6">
           <h2 className="font-display text-lg text-maroon">Images</h2>
+          <p className="text-sm text-muted">Add at least three real photos, in this order: <b className="text-ink">1 · full drape</b> (the cover), <b className="text-ink">2 · weave close-up</b> (shown when shoppers hover the card), <b className="text-ink">3 · pallu</b>. More angles are welcome (up to 8).</p>
+          {images.length < 3 && (
+            <p className="rounded-lg bg-marigold-soft p-3 text-sm text-[#7a5300]">
+              {images.length === 0 ? "No photos yet: the store shows a woven pattern instead." : `Only ${images.length} photo${images.length === 1 ? "" : "s"}: add ${["", "the weave close-up and the pallu", "the pallu"][images.length]}.`}
+            </p>
+          )}
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
             {images.map((src, i) => (
               <div key={src} className="group relative aspect-[3/4] overflow-hidden rounded-lg bg-sand">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={src} alt="" className="h-full w-full object-cover" />
-                {i === 0 && <span className="absolute left-1 top-1 rounded bg-ink/70 px-1.5 text-[10px] text-ivory">Cover</span>}
+                {i < 3 && <span className="absolute left-1 top-1 rounded bg-ink/70 px-1.5 text-[11px] text-ivory">{["Cover · drape", "Weave", "Pallu"][i]}</span>}
                 <div className="absolute inset-x-0 bottom-0 flex justify-between bg-ink/60 p-1 text-[11px] text-ivory opacity-0 group-hover:opacity-100">
                   <button type="button" onClick={() => setImages((a) => [a[i], ...a.filter((_, j) => j !== i)])}>Make cover</button>
                   <button type="button" onClick={() => setImages((a) => a.filter((_, j) => j !== i))}>Remove</button>

@@ -1,22 +1,22 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Hind, Hind_Vadodara, Noto_Serif_Devanagari, Noto_Serif_Gujarati } from "next/font/google";
+import { Cormorant_Garamond, Hind, Mukta_Vaani, Noto_Serif_Devanagari, Noto_Serif_Gujarati } from "next/font/google";
 import { headers } from "next/headers";
 import { getLanguages, getPrefs, getT } from "@/lib/prefs";
 import "lenis/dist/lenis.css";
 import "./globals.css";
 
-// Display: Fraunces at full softness, a warm "old style" serif with a characterful italic (variable: weight, optical size, softness).
-// Text: Hind Vadodara, a clear humanist sans drawn in Ahmedabad with Latin and Gujarati in one family,
-// so English and Gujarati body text match. Hindi uses Hind, its Devanagari sister.
-// Headings in Hindi and Gujarati use Noto Serif Devanagari / Gujarati, next to Fraunces.
-const serif = Fraunces({
+// Display: Cormorant Garamond, a refined Garamond with a beautiful italic, in 500/600/700. Its small
+// lowercase is made up for in globals.css (font-size-adjust on Latin headings), so headings read ~12% larger.
+// Text: Mukta Vaani, one family for Latin and Gujarati, so English and Gujarati body text match.
+// Hindi uses Hind for text; headings in Hindi and Gujarati use Noto Serif Devanagari / Gujarati.
+const serif = Cormorant_Garamond({
   subsets: ["latin"],
+  weight: ["500", "600", "700"],
   style: ["normal", "italic"],
-  axes: ["opsz", "SOFT"],
   variable: "--font-serif",
   display: "swap",
 });
-const sans = Hind_Vadodara({ subsets: ["latin", "gujarati"], weight: ["400", "500", "600", "700"], variable: "--font-body", display: "swap" });
+const sans = Mukta_Vaani({ subsets: ["latin", "gujarati"], weight: ["400", "500", "600", "700"], variable: "--font-body", display: "swap" });
 
 // Not preloaded: the browser only fetches them when those scripts appear on the page.
 const deva = Hind({ subsets: ["devanagari"], weight: ["400", "500", "600"], variable: "--font-deva", display: "swap", preload: false });

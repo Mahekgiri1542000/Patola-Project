@@ -306,7 +306,7 @@ export function ChatWidget({ signedIn = false, whatsapp = null }: { signedIn?: b
           </span>
           <div className="min-w-0 flex-1">
             <p className="font-display text-xl leading-none">{t("chat.title")}</p>
-            <p className="mt-1 truncate text-[11px] text-ivory/70">{agent ? t("chat.agent") : t("chat.status")}</p>
+            <p className="mt-1 truncate text-[12px] text-ivory/70">{agent ? t("chat.agent") : t("chat.status")}</p>
           </div>
           {authed && messages.some((m) => !m.pending) && (
             <div ref={menuRef} className="relative">
@@ -362,11 +362,11 @@ export function ChatWidget({ signedIn = false, whatsapp = null }: { signedIn?: b
               <div key={m.id} className={`flex flex-col items-end ${m.pending ? "opacity-70" : ""}`}>
                 {m.body && <p className="max-w-[80%] whitespace-pre-line break-words rounded-[14px] rounded-br-[4px] bg-maroon px-3.5 py-2.5 text-[13.5px] leading-relaxed text-ivory">{m.body}</p>}
                 {!!m.meta?.files?.length && <MessageFiles files={m.meta.files} local={m.local} align="end" downloadLabel={t("chat.download")} />}
-                <span className="mt-1 text-[10px] text-muted">{time(m.createdAt)}</span>
+                <span className="mt-1 text-[12px] text-muted">{time(m.createdAt)}</span>
               </div>
             ) : (
               <div key={m.id} className="flex gap-2.5">
-                <span className={`mt-auto mb-5 grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] ${m.sender === "AGENT" ? "bg-teal text-ivory" : "bg-maroon text-ivory"}`}>
+                <span className={`mt-auto mb-5 grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12px] ${m.sender === "AGENT" ? "bg-teal text-ivory" : "bg-maroon text-ivory"}`}>
                   {m.sender === "AGENT" ? "GP" : <Mark className="h-3.5 w-3.5" />}
                 </span>
                 <div className="min-w-0 max-w-[82%]">
@@ -390,7 +390,7 @@ export function ChatWidget({ signedIn = false, whatsapp = null }: { signedIn?: b
                       ))}
                     </ul>
                   )}
-                  <span className="mt-1 block text-[10px] text-muted">{who(m.sender)} · {time(m.createdAt)}{m.meta?.edited ? ` · ${t("chat.edited")}` : ""}</span>
+                  <span className="mt-1 block text-[12px] text-muted">{who(m.sender)} · {time(m.createdAt)}{m.meta?.edited ? ` · ${t("chat.edited")}` : ""}</span>
                 </div>
               </div>
             ),
@@ -399,7 +399,7 @@ export function ChatWidget({ signedIn = false, whatsapp = null }: { signedIn?: b
           {(typing || agentTyping) && (
             <div className="flex gap-2.5" aria-label={t("chat.typing")}>
               {agentTyping && !typing ? (
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-teal text-[11px] text-ivory">GP</span>
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-teal text-[12px] text-ivory">GP</span>
               ) : (
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-maroon text-ivory"><Mark className="h-3.5 w-3.5" /></span>
               )}
@@ -489,9 +489,9 @@ export function ChatWidget({ signedIn = false, whatsapp = null }: { signedIn?: b
           </>
         )}
         {error ? (
-          <p className="bg-paper px-4 pb-3 text-[11.5px] text-maroon" role="alert">{error}</p>
+          <p className="bg-paper px-4 pb-3 text-[12px] text-maroon" role="alert">{error}</p>
         ) : (
-          <p className="bg-paper px-4 pb-3 text-[10.5px] text-muted">{t("chat.privacy")}</p>
+          <p className="bg-paper px-4 pb-3 text-[12px] text-muted">{t("chat.privacy")}</p>
         )}
       </section>
 
@@ -503,7 +503,7 @@ export function ChatWidget({ signedIn = false, whatsapp = null }: { signedIn?: b
           rel="noopener noreferrer"
           aria-label={t("chat.whatsapp")}
           title={t("chat.whatsapp")}
-          className={`fixed bottom-[84px] right-5 z-[71] grid h-12 w-12 place-items-center rounded-full bg-[#1f8f4e] text-white shadow-[0_14px_34px_-12px_rgb(20_80_45/0.7)] transition-[transform,opacity] duration-300 hover:-translate-y-0.5 ${drawerOpen ? "pointer-events-none translate-y-24 opacity-0" : ""}`}
+          className={`fixed bottom-[72px] right-4 z-[71] grid h-11 w-11 place-items-center rounded-full bg-[#1f8f4e] sm:bottom-[84px] sm:right-5 sm:h-12 sm:w-12 text-white shadow-[0_14px_34px_-12px_rgb(20_80_45/0.7)] transition-[transform,opacity] duration-300 hover:-translate-y-0.5 ${drawerOpen ? "pointer-events-none translate-y-24 opacity-0" : ""}`}
         >
           <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
             <path d="M12 2.5a9.5 9.5 0 0 0-8.2 14.3L2.5 21.5l4.8-1.3A9.5 9.5 0 1 0 12 2.5Zm0 17.3a7.8 7.8 0 0 1-4-1.1l-.3-.2-2.8.8.8-2.8-.2-.3A7.8 7.8 0 1 1 12 19.8Zm4.3-5.8c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6.4 6.4 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.1 0-.3 0-.4l-.7-1.7c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 4.9 4.9 0 0 0 1 2.6 11.2 11.2 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.4-.2Z" />
@@ -518,7 +518,7 @@ export function ChatWidget({ signedIn = false, whatsapp = null }: { signedIn?: b
         aria-expanded={open}
         aria-label={open ? t("chat.close") : unread > 0 ? `${t("chat.open")} (${unread})` : t("chat.open")}
         title={t("chat.open")}
-        className={`fixed bottom-5 right-5 z-[71] grid h-14 w-14 place-items-center rounded-full bg-maroon text-ivory shadow-[0_14px_34px_-12px_rgb(76_13_19/0.7)] transition-[transform,background-color] duration-300 hover:-translate-y-0.5 hover:bg-ink ${open ? "max-sm:hidden" : ""} ${drawerOpen && !open ? "pointer-events-none translate-y-24 opacity-0" : ""}`}
+        className={`fixed bottom-4 right-4 z-[71] grid h-12 w-12 place-items-center sm:bottom-5 sm:right-5 sm:h-14 sm:w-14 rounded-full bg-maroon text-ivory shadow-[0_14px_34px_-12px_rgb(76_13_19/0.7)] transition-[transform,background-color] duration-300 hover:-translate-y-0.5 hover:bg-ink ${open ? "max-sm:hidden" : ""} ${drawerOpen && !open ? "pointer-events-none translate-y-24 opacity-0" : ""}`}
       >
         <span className="relative grid h-5 w-5 place-items-center">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`absolute transition-all duration-300 ${open ? "rotate-90 opacity-0" : ""}`}>
@@ -532,7 +532,7 @@ export function ChatWidget({ signedIn = false, whatsapp = null }: { signedIn?: b
           {unread > 0 && !open && (
             <span className="absolute -left-2.5 -top-3 grid h-5 min-w-5 place-items-center" aria-hidden>
               <span className="absolute inset-0 animate-ping rounded-full bg-[#e0362c] opacity-60" />
-              <span className="relative grid h-5 min-w-5 place-items-center rounded-full bg-[#e0362c] px-1 text-[11px] font-bold leading-none text-white ring-2 ring-ivory">
+              <span className="relative grid h-5 min-w-5 place-items-center rounded-full bg-[#e0362c] px-1 text-[12px] font-bold leading-none text-white ring-2 ring-ivory">
                 {unread > 9 ? "9+" : unread}
               </span>
             </span>

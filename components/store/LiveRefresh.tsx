@@ -37,7 +37,7 @@ export function LiveRefresh({ seconds = 60 }: { seconds?: number }) {
   }, [router, seconds]);
 
   return (
-    <p className="flex items-center gap-2 font-mono text-[10px] tracking-[0.12em] text-muted uppercase" aria-live="off">
+    <p className="flex items-center gap-2 font-mono text-[12px] tracking-[0.12em] text-muted uppercase" aria-live="off">
       <span className="relative flex h-2 w-2" aria-hidden>
         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal opacity-60" />
         <span className="relative inline-flex h-2 w-2 rounded-full bg-teal" />

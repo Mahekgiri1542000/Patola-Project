@@ -13,7 +13,7 @@ export function Logo({ className = "" }: { className?: string }) {
         <path d="M15 7.5 22.5 15 15 22.5 7.5 15Z" fill="var(--color-marigold)" />
         <path d="M15 12.5 17.5 15 15 17.5 12.5 15Z" fill="currentColor" />
       </svg>
-      <span className="font-display text-[26px] leading-none tracking-[-0.02em]">
+      <span className="font-display whitespace-nowrap text-[26px] leading-none tracking-[-0.02em]">
         GUJ <span className="italic">Patolas</span>
       </span>
     </Link>

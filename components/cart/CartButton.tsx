@@ -39,7 +39,7 @@ export function CartButton() {
       {count > 0 && (
         <span
           ref={badge}
-          className="absolute right-0.5 top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-maroon px-1 text-[10px] font-medium text-ivory"
+          className="absolute right-0.5 top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-maroon px-1 text-[12px] font-medium text-ivory"
         >
           {count}
         </span>

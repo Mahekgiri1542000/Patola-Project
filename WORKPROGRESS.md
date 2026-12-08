@@ -338,6 +338,35 @@ A new admin page, **Admin → Payments** (`/admin/payments`), manages how custom
 
 **To go live with Razorpay:** run `npm run db:push` (it only adds things). In the Razorpay dashboard, create API keys and a webhook pointing at `https://<your domain>/api/webhooks/razorpay`. Paste all three values in Admin → Payments, press Test connection, and switch Razorpay on. Try one payment with test keys (`rzp_test_…`) before switching to live keys.
 
+### UI/UX task list (8 Dec 2026)
+**Done:**
+- **Fonts:** headings in **Cormorant Garamond** (500/600/700 + italic), and body text in **Mukta Vaani** (Latin + Gujarati), via next/font. This replaces Fraunces + Hind Vadodara; the user chose it.
+  - Cormorant's lowercase is small, so English headings use `font-size-adjust: ex-height 0.45` in [app/globals.css](app/globals.css). That makes them read about 12% larger without changing every size; the home hero reads about 76px.
+  - Hindi and Gujarati pages keep their own heading fonts at normal size. Body text stays 16px with a 1.65 line height.
+- **Clean foreign prices** ([lib/i18n/index.ts](lib/i18n/index.ts) `cleanPrice`). Rupees are what's charged; other currencies are estimates and round up:
+  - under 100: to a whole number ($29.40 → $30);
+  - 100–999: to the next price ending in 9 ($254 → $259);
+  - 1,000 and up: to the next 10 ($2,183 → $2,190).
+- **No storefront text under 12px:** the last 18 places (chat, bag badge, currency list, order progress, filters, checkout steps) are now 12px. Sale badges were already 12–13px.
+- **Product cards** show "Authenticity certificate" and "Easy 7-day returns" under the price. Product pages already had both.
+- **Footer:**
+  - A "Visit us" address (new `STORE_ADDRESS` in `.env`, which opens in Google Maps).
+  - "We accept" and "We ship with" badges built from Admin → Payments and Admin → Shipping, so they're always true. They're plain text, not copied brand logos.
+  - The bottom bar keeps clear of the floating chat button.
+  - The newsletter form was tested: it saves once, ignores repeats and rejects bad addresses.
+- **Phones (375px), checked with phone emulation:**
+  - The page never scrolls sideways.
+  - The header shows menu, logo (now kept on one line), search and bag.
+  - The hero hint reads "Touch and drag across the silk".
+  - The chat and WhatsApp buttons are smaller on phones.
+- **Product photos:** the admin product editor asks for 3 photos in order: 1 full drape (cover), 2 weave close-up (shown on card hover), 3 pallu. It labels those slots and warns when photos are missing, and the product list shows "0/3 photos" badges.
+
+**Already in place from earlier work:** second image on hover and quick "Add to bag", item counts on craft tiles, the "more on the loom" tile for small categories, the touch version of the hero hint, teal #1F5C5A accents with gold only on dark maroon (#9A6514 on cream), and Admin visible only to admins.
+
+**Needs the owner:**
+1. **Real photos:** all 12 live products have none yet. Upload at least 3 each in Admin → Products.
+2. **Contact details in `.env`:** `STORE_WHATSAPP` (digits with 91, e.g. 9198…, which also turns on the green WhatsApp button), `STORE_PHONE`, `STORE_INSTAGRAM`, `STORE_EMAIL` and `STORE_ADDRESS`. Each footer link appears once its value is set. Restart the server after editing `.env`.
+
 ### Security
 Firewall, rate limits, CSRF check, CSP nonce, account lockout, 2FA, an audit log and magic-byte checks on image uploads. Details are in the README.
 

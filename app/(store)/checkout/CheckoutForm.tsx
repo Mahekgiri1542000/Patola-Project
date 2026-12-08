@@ -115,7 +115,7 @@ function Steps({ current }: { current: 1 | 2 | 3 }) {
           <li key={s} className="flex items-center gap-3 sm:gap-5">
             {i > 0 && <span className={`h-px w-6 sm:w-12 ${done || on ? "bg-ink" : "bg-ink/20"}`} aria-hidden />}
             <span className={`flex items-center gap-2 ${on ? "text-ink" : done ? "text-ink/70" : "text-muted/60"}`} aria-current={on ? "step" : undefined}>
-              <span className={`grid h-5 w-5 place-items-center rounded-full text-[9px] ${on ? "bg-maroon text-ivory" : done ? "bg-ink text-ivory" : "border border-current"}`}>
+              <span className={`grid h-5 w-5 place-items-center rounded-full text-[12px] ${on ? "bg-maroon text-ivory" : done ? "bg-ink text-ivory" : "border border-current"}`}>
                 {done ? "✓" : n}
               </span>
               {n === 1 && done ? <Link href="/cart" className="link-line">{s}</Link> : s}

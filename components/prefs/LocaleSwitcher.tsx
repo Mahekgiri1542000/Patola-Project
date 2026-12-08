@@ -79,7 +79,7 @@ export function LocaleSwitcher({ variant = "header" }: { variant?: Variant }) {
               {CURRENCIES.map((c) => (
                 <li key={c.code}>
                   <button type="button" aria-pressed={cur === c.code} tabIndex={open ? 0 : -1} onClick={() => setPrefs({ cur: c.code })} className={option(cur === c.code)}>
-                    <span aria-hidden className="grid h-6 w-7 place-items-center bg-sand/70 text-[11px] font-medium text-ink">{c.sym}</span>
+                    <span aria-hidden className="grid h-6 w-7 place-items-center bg-sand/70 text-[12px] font-medium text-ink">{c.sym}</span>
                     <span className="flex-1">{currencyName(c.code, c.label)}</span>
                     <span className="font-mono text-[13px] opacity-70">{c.code}</span>
                   </button>
