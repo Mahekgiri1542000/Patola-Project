@@ -86,7 +86,7 @@ export function ProductCard({ p, index = 0, className = "" }: { p: CardProduct; 
           </p>
         )}
         {/* The two promises that matter most when buying handloom online, right by the price */}
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-muted">
+        <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[12px] text-muted">
           <span className="inline-flex items-center gap-1">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="text-teal"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z" /><path d="m9 12 2 2 4-4" /></svg>
             <Tx k="trust.cert" />
