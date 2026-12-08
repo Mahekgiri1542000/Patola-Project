@@ -33,6 +33,14 @@ For setup, the security design and the go-live checklist, read [README.md](READM
 ### Admin notification pop-ups (7 Dec 2026)
 - New-notification toasts showed at the top of the screen, half cut off and covering the search bar. The bell sits in the admin top bar, which uses `backdrop-blur`, and a backdrop-filter makes `position: fixed` children position against that bar instead of the window. The toasts now render into `<body>` with `createPortal` ([components/admin/NotificationBell.tsx](components/admin/NotificationBell.tsx)), so they sit at the bottom-right as intended. Type-checked. Not yet seen live: another session's payment work was half-done in the shared tree, so the app couldn't run at the time.
 
+### Accessibility check with the ui-ux-pro-max skill (8 Dec 2026)
+- The `ui-ux-pro-max` skill (installed at user level, `~/.claude/skills/`) suggested a "Feature-Rich Showcase / Liquid Glass" design system with Cormorant + Montserrat. Liquid Glass is meant for Apple app chrome; a narrower search returned "Editorial Grid / Magazine" for luxury fashion, which is what the store already uses, so the look was kept.
+- Contrast checked for the store's real colour pairs; all body pairs pass 4.5:1. Fixed:
+  - **Keyboard focus ring** was marigold on cream, 2.3:1, under the 3:1 WCAG needs. It's now teal (7:1) on light grounds, gold on maroon/ink sections and the footer, and teal again inside light panels there ([app/globals.css](app/globals.css)). Checked with Tab on the live site.
+  - **Pointer cursor:** Tailwind 4 gives buttons the arrow cursor; all enabled buttons, `[role=button]`, `summary` and `label[for]` now show the hand.
+  - Newsletter placeholder raised to ivory/65 (it was 4.4:1), and the admin toast time is now plain muted (it was 3.7:1).
+- Already fine: `prefers-reduced-motion` is respected (GSAP, marquee, cursor, CSS); icon buttons have labels; 40px icon targets meet the WCAG 2.2 web minimum (24px).
+
 ### Storefront UI/UX audit fixes (8 Dec 2026)
 All 10 audit points are done, plus the new fonts and colours. Tested on a separate dev server at 1536px (home, shop, product, wishlist, footer, newsletter API), then rebuilt and restarted on :3000.
 1. **Placeholder colours match the product.** [components/PatolaArt.tsx](components/PatolaArt.tsx) reads colour words (maroon, peacock, mustard, rani pink, mehendi, indigo, black, red…) from the product's **Colour** field, or from its name and slug. The first colour is the ground, the second the motif, the third the accent. `ProductImage` takes a `color` prop. Real photos still win when uploaded.

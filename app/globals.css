@@ -58,9 +58,22 @@
   }
   p { text-wrap: pretty; } /* avoids a lone word on the last line */
   ::selection { background: var(--color-maroon); color: var(--color-ivory); }
+  /* Keyboard focus: teal on light grounds (7:1); gold on the dark maroon/ink sections, where teal would vanish.
+     Marigold on cream was only 2.3:1, under the 3:1 WCAG needs for focus indicators. */
   :focus-visible {
-    outline: 1.5px solid var(--color-marigold);
+    outline: 2px solid var(--color-teal);
     outline-offset: 3px;
+  }
+  :is(.bg-maroon, .bg-maroon-dark, .bg-ink, footer) :focus-visible {
+    outline-color: var(--color-marigold);
+  }
+  /* ...but light panels inside dark sections (the footer's language picker) go back to teal */
+  :is(.bg-maroon, .bg-maroon-dark, .bg-ink, footer) :is(.bg-ivory, .bg-paper) :focus-visible {
+    outline-color: var(--color-teal);
+  }
+  /* Tailwind 4 gives buttons the arrow cursor; everything clickable should show the hand. */
+  button:not(:disabled), [role="button"], summary, label[for] {
+    cursor: pointer;
   }
   img { user-select: none; -webkit-user-drag: none; }
   /* Order numbers, codes and prices line up in columns */

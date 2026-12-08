@@ -190,7 +190,7 @@ export function NotificationBell({ onCounts }: { onCounts: (c: Counts) => void }
           {!i.read && !compact && <span className="h-2 w-2 shrink-0 rounded-full bg-maroon" aria-label="Unread" />}
         </span>
         <span className="line-clamp-2 block text-[12.5px] text-muted">{i.body}</span>
-        <span className="mt-0.5 block text-[11px] text-muted/80">{ago(i.createdAt)}</span>
+        <span className="mt-0.5 block text-[11px] text-muted">{ago(i.createdAt)}</span>
       </span>
     </button>
   );

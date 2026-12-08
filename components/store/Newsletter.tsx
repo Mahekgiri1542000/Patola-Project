@@ -36,7 +36,7 @@ export function Newsletter() {
             required
             autoComplete="email"
             placeholder={t("news.ph")}
-            className="min-w-0 flex-1 bg-transparent px-4 py-3 text-[15px] text-ivory placeholder:text-ivory/50 focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent px-4 py-3 text-[15px] text-ivory placeholder:text-ivory/65 focus:outline-none"
           />
           <button type="submit" disabled={state === "busy"} className="bg-ivory px-4 text-[13px] font-medium tracking-[0.08em] text-maroon-dark uppercase transition-colors hover:bg-marigold disabled:opacity-60">
             {t("news.cta")}
