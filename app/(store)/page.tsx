@@ -10,7 +10,7 @@ import { VelocityMarquee } from "@/components/motion/VelocityMarquee";
 import { Intro } from "@/components/store/Intro";
 import { INTRO_COOKIE, INTRO_SECONDS } from "@/components/store/intro-config";
 
-const cardSelect = { id: true, name: true, slug: true, price: true, compareAtPrice: true, stock: true, weave: true, images: true };
+const cardSelect = { id: true, name: true, slug: true, price: true, compareAtPrice: true, stock: true, weave: true, images: true, type: true, color: true, fabric: true };
 
 const FEATURES: [DictKey, React.ReactNode][] = [
   ["feat.hand", <path key="h" d="M7 11V6a1.5 1.5 0 0 1 3 0v4M10 10V4.5a1.5 1.5 0 0 1 3 0V10M13 10V5.5a1.5 1.5 0 0 1 3 0V12M16 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7L3.6 14a1.5 1.5 0 0 1 2.5-1.7L7 13.5" />],
@@ -30,6 +30,9 @@ const SWATCHES: [DictKey, string, number][] = [
   ["clr.mehendi", "Mehendi", 5],
 ];
 
+// Column span of the "explore" tile after 1, 2 or 3 cards (2 columns on phones, 4 from md up).
+const FILL = ["col-span-2 md:col-span-4", "col-span-1 md:col-span-3", "col-span-2 md:col-span-2", "col-span-1"];
+
 const QUOTES: [DictKey, string, string][] = [
   ["rev1", "Riya", "Mumbai"],
   ["rev2", "Anjali", "Bengaluru"],
@@ -39,7 +42,7 @@ const QUOTES: [DictKey, string, string][] = [
 function SectionHead({ eyebrow, title, sub }: { eyebrow?: string; title: string; sub?: string }) {
   return (
     <div className="mx-auto mb-12 max-w-2xl text-center md:mb-14">
-      {eyebrow && <p className="mb-3 text-[11px] tracking-[0.22em] text-muted uppercase" data-reveal>{eyebrow}</p>}
+      {eyebrow && <p className="eyebrow mb-3" data-reveal>{eyebrow}</p>}
       <h2 key={title} className="section-title" data-split>{title}</h2>
       <span className="mx-auto mt-5 block h-px w-14 bg-maroon/40" data-draw aria-hidden />
       {sub && <p className="mt-5 text-muted" data-reveal>{sub}</p>}
@@ -74,17 +77,24 @@ export default async function HomePage() {
       {intro && <Intro kicker={t("hero.kicker")} />}
 
       {/* ── Hero: live silk + framed panel ────────────────────── */}
-      <section className="relative grid bg-ink md:min-h-[min(92svh,880px)] md:grid-cols-2">
-        <div className="relative h-[56svh] min-h-[380px] overflow-hidden md:h-auto">
+      <section className="relative grid bg-ink md:min-h-[min(calc(100svh-112px),860px)] md:grid-cols-2">
+        <div className="relative h-[56svh] min-h-[380px] touch-pan-y overflow-hidden md:h-auto">
           <LoomCanvas
             className="absolute inset-0"
             fallback={<PatolaArt seed="hero-one" palette={0} className="absolute inset-0 h-full w-full" />}
           />
-          <p className="pointer-events-none absolute bottom-5 left-5 hidden text-[10px] tracking-[0.2em] text-ivory/50 uppercase md:block" data-reveal data-delay={d(1.1)}>{t("hero.hint")}</p>
+          {/* Mouse users get "move your cursor"; phones and tablets (no hover) get "touch and drag" */}
+          <p className="pointer-events-none absolute bottom-5 left-5 flex items-center gap-2 text-[12px] tracking-[0.14em] text-ivory/70 uppercase" data-reveal data-delay={d(1.1)}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden className="hero-hint-icon">
+              <path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10m0-1.5a1.5 1.5 0 0 1 3 0V11m0-1a1.5 1.5 0 0 1 3 0v4.5a6.5 6.5 0 0 1-6.5 6.5h-.6a6 6 0 0 1-4.9-2.6L4 13.6a1.5 1.5 0 0 1 2.4-1.8L9 14" />
+            </svg>
+            <span className="[@media(hover:none)]:hidden">{t("hero.hint")}</span>
+            <span className="hidden [@media(hover:none)]:inline">{t("hero.hintTouch")}</span>
+          </p>
         </div>
 
         <div className="relative flex overflow-hidden bg-maroon-dark p-5 text-ivory md:p-8">
-          <div className="relative flex w-full items-center justify-center px-6 py-14 md:px-12">
+          <div className="relative flex w-full items-center justify-center px-6 py-12 md:px-12 md:py-8">
             {/* The frame draws itself in, then a saffron diamond settles on each corner */}
             {(["t", "r", "b", "l"] as const).map((e, i) => (
               <span key={e} className={`hero-edge hero-edge-${e}`} style={{ animationDelay: `${base + 0.05 + i * 0.12}s` }} aria-hidden />
@@ -93,8 +103,8 @@ export default async function HomePage() {
               <span key={pos} className={`hero-corner ${pos}`} style={{ animationDelay: `${base + 0.7 + (i as number) * 0.08}s` }} aria-hidden />
             ))}
 
-            <div className="flex flex-col items-center gap-7 text-center" data-scroll-out="0.3">
-              <svg width="64" height="64" viewBox="0 0 44 44" aria-hidden data-reveal data-delay={d(0)}>
+            <div className="flex flex-col items-center gap-5 text-center" data-scroll-out="0.3">
+              <svg width="48" height="48" viewBox="0 0 44 44" aria-hidden data-reveal data-delay={d(0)}>
                 <g className="hero-orbit">
                   <path d="M22 1 43 22 22 43 1 22Z" fill="none" stroke="var(--color-marigold)" strokeWidth="0.6" strokeDasharray="1.5 2.5" />
                 </g>
@@ -104,12 +114,12 @@ export default async function HomePage() {
                   <path d="M15 12.5 17.5 15 15 17.5 12.5 15Z" fill="currentColor" />
                 </g>
               </svg>
-              <p className="text-[11px] tracking-[0.28em] text-marigold uppercase" data-reveal data-delay={d(0.1)}>{t("hero.kicker")}</p>
+              <p className="text-[13px] tracking-[0.22em] text-marigold uppercase" data-reveal data-delay={d(0.1)}>{t("hero.kicker")}</p>
               {/* key: remount on language change so the line-split animation re-measures */}
-              <h1 key={t("hero.t1")} className="max-w-[12ch] text-[clamp(3rem,5.6vw,5.75rem)] leading-[0.95] tracking-[-0.02em]" data-split="load" data-delay={d(0)}>
+              <h1 key={t("hero.t1")} className="max-w-[12ch] text-[clamp(2.75rem,4.4vw,4.25rem)] leading-[0.98] tracking-[-0.02em]" data-split="load" data-delay={d(0)}>
                 {t("hero.t1")} <span className="italic text-marigold">{t("hero.t2")}</span>
               </h1>
-              <p className="max-w-md text-[15px] leading-relaxed text-ivory/75" data-reveal data-delay={d(0.5)}>{t("hero.sub")}</p>
+              <p className="max-w-md text-[16px] leading-relaxed text-ivory/80" data-reveal data-delay={d(0.5)}>{t("hero.sub")}</p>
               <div className="flex flex-wrap justify-center gap-3" data-reveal data-delay={d(0.65)}>
                 <Link href="/shop?category=patola-sarees" className="btn btn-light" data-magnetic>{t("hero.cta1")}</Link>
                 <Link href="/shop" className="btn btn-ghost-light" data-magnetic>{t("hero.cta2")}</Link>
@@ -139,8 +149,12 @@ export default async function HomePage() {
           {categories.map((c, i) => (
             <Link key={c.id} href={`/shop?category=${c.slug}`} className="group relative block overflow-hidden" data-reveal data-delay={String(i * 0.06)}>
               <PatolaArt seed={c.slug} className="aspect-[3/4] w-full transition-transform duration-[1.2s] ease-[var(--ease-out-expo)] group-hover:scale-105" />
-              <span className="absolute inset-x-0 bottom-5 flex justify-center">
-                <span className="bg-maroon px-5 py-2.5 text-[11px] tracking-[0.16em] text-ivory uppercase transition-colors group-hover:bg-ink">{cat(c)}</span>
+              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/85 via-ink/45 to-transparent px-4 pb-5 pt-16 text-left text-ivory">
+                <span className="block font-display text-[clamp(1.35rem,1.9vw,1.75rem)] leading-tight">{cat(c)}</span>
+                <span className="mt-1.5 flex items-center justify-between text-[13px] tracking-[0.06em] text-ivory/85">
+                  {c._count.products === 1 ? t("col.one") : t("col.count", { n: c._count.products })}
+                  <span aria-hidden className="transition-transform duration-500 group-hover:translate-x-1">→</span>
+                </span>
               </span>
             </Link>
           ))}
@@ -154,7 +168,7 @@ export default async function HomePage() {
         </div>
         <div className="flex items-center px-6 py-16 md:px-16 lg:px-24">
           <div className="max-w-lg space-y-6">
-            <p className="text-[11px] tracking-[0.22em] text-muted uppercase" data-reveal>{t("story.eyebrow")}</p>
+            <p className="text-[13px] tracking-[0.18em] text-muted uppercase" data-reveal>{t("story.eyebrow")}</p>
             <h2 className="section-title !text-[clamp(1.6rem,2.6vw,2.4rem)]" data-reveal>{t("story.title")}</h2>
             <p className="leading-relaxed text-ink/80" data-reveal>{t("story.p1")}</p>
             <p className="leading-relaxed text-ink/80" data-reveal>{t("story.p2")}</p>
@@ -166,7 +180,7 @@ export default async function HomePage() {
               ] as [number, string, string][]).map(([n, suffix, label]) => (
                 <div key={label}>
                   <dd className="font-display text-4xl text-maroon" data-count={n} data-suffix={suffix}>{n}{suffix}</dd>
-                  <dt className="mt-1 text-[11px] tracking-[0.12em] text-muted uppercase">{t(label)}</dt>
+                  <dt className="mt-1 text-[13px] tracking-[0.08em] text-muted uppercase">{t(label)}</dt>
                 </div>
               ))}
             </dl>
@@ -183,7 +197,7 @@ export default async function HomePage() {
               <span className="grid h-16 w-16 place-items-center rounded-full bg-maroon text-ivory">
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{icon}</svg>
               </span>
-              <span className="text-[12px] font-medium tracking-[0.16em] text-maroon uppercase">{t(label)}</span>
+              <span className="text-[13px] font-medium tracking-[0.12em] text-maroon uppercase">{t(label)}</span>
             </li>
           ))}
         </ul>
@@ -199,12 +213,26 @@ export default async function HomePage() {
               <SectionHead title={cat(c)} sub={catDesc(c, idx)} />
               <div className="grid grid-cols-2 gap-x-5 gap-y-12 md:grid-cols-4 md:gap-x-8">
                 {c.products.map((p, i) => <ProductCard key={p.id} p={p} index={i} />)}
+                {/* Fewer than four pieces: one "explore" tile fills the rest of the row instead of leaving a gap */}
+                {c.products.length < 4 && (
+                  <Link
+                    href={`/shop?category=${c.slug}`}
+                    className={`group relative flex aspect-[4/5] flex-col items-center justify-center overflow-hidden bg-maroon-dark p-6 text-center text-ivory md:aspect-auto ${FILL[c.products.length]}`}
+                    data-reveal
+                  >
+                    <PatolaArt seed={`more-${c.slug}`} palette={idx} className="absolute inset-0 h-full w-full opacity-25 transition-transform duration-[1.2s] ease-[var(--ease-out-expo)] group-hover:scale-105" />
+                    <span className="relative font-display text-[clamp(1.5rem,2.4vw,2.25rem)] leading-tight">{t("row.more")}</span>
+                    <span className="relative mt-3 max-w-xs text-[15px] text-ivory/80">{t("row.moreSub")}</span>
+                    <span className="btn btn-light relative mt-6">{t("row.explore")} →</span>
+                  </Link>
+                )}
               </div>
-              {c._count.products > c.products.length && (
-                <div className="mt-14 text-center" data-reveal>
-                  <Link href={`/shop?category=${c.slug}`} className="btn btn-primary">{t("mega.viewAll")} ({c._count.products})</Link>
-                </div>
-              )}
+              <div className="mt-12 flex justify-center md:justify-end" data-reveal>
+                <Link href={`/shop?category=${c.slug}`} className="link-line group/v inline-flex items-center gap-2 text-[15px] font-medium text-teal">
+                  {t("row.viewAll", { name: cat(c) })} ({c._count.products})
+                  <span aria-hidden className="transition-transform duration-500 group-hover/v:translate-x-1">→</span>
+                </Link>
+              </div>
             </div>
           </section>
         ))}
@@ -213,7 +241,7 @@ export default async function HomePage() {
       <section className="overflow-hidden bg-maroon-dark text-ivory">
         <div className="mx-auto max-w-[1400px] px-5 py-20 md:px-8 md:py-24">
           <div className="mx-auto mb-14 max-w-2xl text-center">
-            <p className="mb-3 text-[11px] tracking-[0.22em] text-marigold uppercase" data-reveal>{t("sw.eyebrow")}</p>
+            <p className="mb-3 text-[13px] tracking-[0.18em] text-marigold uppercase" data-reveal>{t("sw.eyebrow")}</p>
             <h2 className="section-title !text-ivory" data-reveal>{t("sw.title")}</h2>
             <span className="mx-auto mt-5 block h-px w-14 bg-marigold/60" data-draw aria-hidden />
             <p className="mt-5 text-ivory/70" data-reveal>{t("sw.sub")}</p>
@@ -231,7 +259,7 @@ export default async function HomePage() {
                       />
                     </span>
                   </span>
-                  <span className="text-[12px] tracking-[0.16em] uppercase transition-colors group-hover:text-marigold">{t(label)}</span>
+                  <span className="text-[13px] tracking-[0.14em] uppercase transition-colors group-hover:text-marigold">{t(label)}</span>
                 </Link>
               </li>
             ))}
@@ -248,9 +276,9 @@ export default async function HomePage() {
               <div className="mx-auto mb-6 aspect-square w-full max-w-[260px] overflow-hidden" data-img-reveal>
                 <PatolaArt seed={`step-${n}`} palette={[0, 2, 1, 5][i]} className="h-full w-full" />
               </div>
-              <p className="text-[11px] tracking-[0.2em] text-maroon uppercase">{t("steps.step")} {String(n).padStart(2, "0")}</p>
+              <p className="text-[13px] tracking-[0.16em] text-maroon uppercase">{t("steps.step")} {String(n).padStart(2, "0")}</p>
               <h3 className="mt-2 font-display text-3xl">{t(`step${n}.t`)}</h3>
-              <p className="mx-auto mt-3 max-w-xs text-sm leading-relaxed text-muted">{t(`step${n}.b`)}</p>
+              <p className="mx-auto mt-3 max-w-xs text-[15px] leading-relaxed text-muted">{t(`step${n}.b`)}</p>
             </li>
           ))}
         </ol>
@@ -263,9 +291,9 @@ export default async function HomePage() {
           <div className="grid gap-6 md:grid-cols-3">
             {QUOTES.map(([q, name, city], i) => (
               <figure key={name} className="flex flex-col items-center gap-5 border border-line bg-ivory px-8 py-10 text-center" data-reveal data-delay={String(i * 0.08)}>
-                <span className="text-sm tracking-[0.3em] text-marigold" aria-label="5/5">★★★★★</span>
+                <span className="text-sm tracking-[0.3em] text-gold-deep" aria-label="5/5">★★★★★</span>
                 <blockquote className="font-display text-2xl leading-snug">“{t(q)}”</blockquote>
-                <figcaption className="text-[11px] tracking-[0.16em] text-muted uppercase">{name} · {city}</figcaption>
+                <figcaption className="text-[13px] tracking-[0.12em] text-muted uppercase">{name} · {city}</figcaption>
               </figure>
             ))}
           </div>

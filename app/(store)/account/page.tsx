@@ -33,7 +33,7 @@ export default async function AccountPage() {
       {!user.totpEnabled && (
         <div className="mb-10 flex flex-wrap items-center justify-between gap-4 border border-marigold/60 bg-marigold-soft px-6 py-5">
           <p className="text-sm">
-            <span className="mr-2 font-mono text-[10px] tracking-[0.14em] text-maroon uppercase">{t("account.recommended")}</span>
+            <span className="mr-2 font-mono text-[13px] tracking-[0.14em] text-maroon uppercase">{t("account.recommended")}</span>
             {t("account.recBody")}
           </p>
           <Link href="/account/security" className="btn btn-gold btn-sm">{t("account.turnOn2fa")}</Link>
@@ -67,12 +67,12 @@ export default async function AccountPage() {
                       {o.items.map((i) => i.name).join(", ")}
                       {more > 0 && <span className="text-muted"> {t("account.more", { n: more })}</span>}
                     </p>
-                    <p className="font-mono text-[11px] tracking-[0.1em] text-muted uppercase">
+                    <p className="font-mono text-[13px] tracking-[0.1em] text-muted uppercase">
                       {dateFmt.format(o.createdAt)} · {formatINR(o.total)}
                     </p>
                   </div>
                   <OrderProgress status={o.status} compact />
-                  <span className="font-mono text-[11px] tracking-[0.14em] uppercase">
+                  <span className="font-mono text-[13px] tracking-[0.14em] uppercase">
                     {t("account.details")} <span className="inline-block transition-transform group-hover:translate-x-1">→</span>
                   </span>
                 </Link>

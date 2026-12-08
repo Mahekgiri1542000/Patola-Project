@@ -62,7 +62,7 @@ export function ShipmentTimeline({ courier, trackingNumber, trackingUrl, events,
               {e.location && <span className="font-normal text-muted"> · {e.location}</span>}
             </p>
             {e.note && <p className="mt-0.5 text-sm text-muted">{e.note}</p>}
-            <p className="mt-1 font-mono text-[11px] tracking-[0.08em] text-muted" suppressHydrationWarning>{fmt.format(new Date(e.occurredAt))}</p>
+            <p className="mt-1 font-mono text-[13px] tracking-[0.08em] text-muted" suppressHydrationWarning>{fmt.format(new Date(e.occurredAt))}</p>
           </li>
         ))}
       </ol>

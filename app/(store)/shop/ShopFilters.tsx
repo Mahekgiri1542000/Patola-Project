@@ -37,7 +37,7 @@ const ico = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke:
 function Section({ title, badge, children, open = true }: { title: string; badge?: number; children: React.ReactNode; open?: boolean }) {
   return (
     <details open={open} className="group/s border-b border-ink/10 py-5">
-      <summary className="flex cursor-pointer list-none items-center justify-between font-mono text-[11px] tracking-[0.16em] uppercase [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between font-mono text-[13px] tracking-[0.16em] uppercase [&::-webkit-details-marker]:hidden">
         <span className="flex items-center gap-2">
           {title}
           {!!badge && <span className="grid h-4 min-w-4 place-items-center rounded-full bg-maroon px-1 text-[9px] tracking-normal text-ivory">{badge}</span>}
@@ -64,7 +64,7 @@ function CheckList({ options, selected, counts, onToggle }: { options: Option[];
                 {on && <svg {...ico} width={11} height={11} strokeWidth={2.4}><path d="m5 12 5 5 9-10" /></svg>}
               </span>
               <span className="flex-1">{o.label}</span>
-              <span className="font-mono text-[11px] text-muted tabular-nums">{n}</span>
+              <span className="font-mono text-[13px] text-muted tabular-nums">{n}</span>
             </label>
           </li>
         );
@@ -78,7 +78,7 @@ function Toggle({ label, hint, checked, count, onChange }: { label: string; hint
   return (
     <label className={`flex cursor-pointer items-center justify-between gap-4 py-1.5 ${disabled ? "cursor-not-allowed opacity-50" : ""}`}>
       <span>
-        <span className="block text-[14px]">{label} <span className="font-mono text-[11px] text-muted">({count})</span></span>
+        <span className="block text-[14px]">{label} <span className="font-mono text-[13px] text-muted">({count})</span></span>
         {hint && <span className="block text-xs text-muted">{hint}</span>}
       </span>
       <input type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
@@ -122,12 +122,12 @@ function PriceRange({ bounds, min, max, onCommit }: { bounds: { min: number; max
     <div className="space-y-5">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <p className="font-mono text-[9px] tracking-[0.16em] text-muted uppercase">{t("shop.min")}</p>
+          <p className="font-mono text-[13px] tracking-[0.1em] text-muted uppercase">{t("shop.min")}</p>
           <p className="font-display text-2xl leading-none tabular-nums">{money(lo)}</p>
         </div>
         <span className="mb-2 h-px flex-1 bg-ink/15" aria-hidden />
         <div className="text-right">
-          <p className="font-mono text-[9px] tracking-[0.16em] text-muted uppercase">{t("shop.max")}</p>
+          <p className="font-mono text-[13px] tracking-[0.1em] text-muted uppercase">{t("shop.max")}</p>
           <p className="font-display text-2xl leading-none tabular-nums">{money(hi)}{hi >= bounds.max && "+"}</p>
         </div>
       </div>
@@ -154,7 +154,7 @@ function PriceRange({ bounds, min, max, onCommit }: { bounds: { min: number; max
               type="button"
               aria-pressed={on}
               onClick={() => (on ? onCommit(undefined, undefined) : onCommit(p.min, p.max))}
-              className={`border px-2 py-2 font-mono text-[10px] tracking-[0.08em] transition-colors ${on ? "border-ink bg-ink text-ivory" : "border-ink/15 text-ink/70 hover:border-ink/50 hover:text-ink"}`}
+              className={`border px-2 py-2 font-mono text-[13px] tracking-[0.08em] transition-colors ${on ? "border-ink bg-ink text-ivory" : "border-ink/15 text-ink/70 hover:border-ink/50 hover:text-ink"}`}
             >
               {p.min === undefined && p.max !== undefined
                 ? t("price.underAmt", { amount: money(p.max) })
@@ -193,7 +193,7 @@ function Swatches({ selected, counts, onToggle }: { selected: string[]; counts: 
               <span className={`grid h-8 w-8 place-items-center rounded-full ring-offset-2 ring-offset-ivory transition-shadow ${on ? "ring-2 ring-maroon" : "ring-1 ring-ink/15 group-hover:ring-ink/50"}`}>
                 <span className="h-6 w-6 rounded-full border border-black/10" style={{ background: c.hex }} />
               </span>
-              <span className="text-center text-[10px] leading-tight text-ink/70">{t(`shop.colorShort.${c.key}`, name)}</span>
+              <span className="text-center text-[13px] leading-tight text-ink/70">{t(`shop.colorShort.${c.key}`, name)}</span>
             </button>
           </li>
         );
@@ -273,11 +273,11 @@ export function ShopFilters({ filters: f, counts, total, bounds, categories, wea
       <div className="flex items-center justify-between border-b border-ink pb-5">
         <h2 className="font-display text-3xl">{t("shop.refine")}</h2>
         {n > 0 ? (
-          <button type="button" onClick={clearAll} className="rounded-full bg-ink px-3 py-1 font-mono text-[10px] tracking-[0.12em] text-ivory uppercase hover:bg-maroon">
+          <button type="button" onClick={clearAll} className="rounded-full bg-ink px-3 py-1 font-mono text-[13px] tracking-[0.12em] text-ivory uppercase hover:bg-maroon">
             {t("shop.clearN", { n })}
           </button>
         ) : (
-          <span className="rounded-full border border-ink/20 px-3 py-1 font-mono text-[10px] tracking-[0.12em] text-muted uppercase">{t("shop.all")}</span>
+          <span className="rounded-full border border-ink/20 px-3 py-1 font-mono text-[13px] tracking-[0.12em] text-muted uppercase">{t("shop.all")}</span>
         )}
       </div>
 
@@ -304,7 +304,7 @@ export function ShopFilters({ filters: f, counts, total, bounds, categories, wea
       </Section>
 
       {n > 0 && (
-        <button type="button" onClick={clearAll} className="mt-6 flex items-center gap-2 font-mono text-[11px] tracking-[0.14em] text-muted uppercase hover:text-maroon">
+        <button type="button" onClick={clearAll} className="mt-6 flex items-center gap-2 font-mono text-[13px] tracking-[0.14em] text-muted uppercase hover:text-maroon">
           <span aria-hidden>×</span> {t("shop.clearAll")}
         </button>
       )}
@@ -324,7 +324,7 @@ export function ShopFilters({ filters: f, counts, total, bounds, categories, wea
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={() => setDrawer(true)} className="flex items-center gap-2 border border-ink/20 px-4 py-2.5 text-[13px] lg:hidden" aria-expanded={drawer} aria-controls="filter-drawer">
               <svg {...ico}><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
-              {t("shop.filters")}{n > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-maroon px-1 font-mono text-[10px] text-ivory">{n}</span>}
+              {t("shop.filters")}{n > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-maroon px-1 font-mono text-[13px] text-ivory">{n}</span>}
             </button>
             <p className="text-sm text-muted" aria-live="polite">
               {showBefore}<strong className="font-medium text-ink">{total}</strong>{showAfter}
@@ -351,12 +351,12 @@ export function ShopFilters({ filters: f, counts, total, bounds, categories, wea
                 ))}
               </div>
               <label className="flex items-center gap-2">
-                <span className="font-mono text-[10px] tracking-[0.16em] text-muted uppercase">{t("shop.sort")}</span>
+                <span className="font-mono text-[13px] tracking-[0.16em] text-muted uppercase">{t("shop.sort")}</span>
                 <span className="relative">
                   <select
                     value={f.sort}
                     onChange={(e) => go({ sort: e.target.value as SortKey })}
-                    className="cursor-pointer appearance-none bg-transparent py-1.5 pl-1 pr-6 font-mono text-[11px] tracking-[0.1em] uppercase outline-none focus-visible:outline-2 focus-visible:outline-marigold"
+                    className="cursor-pointer appearance-none bg-transparent py-1.5 pl-1 pr-6 font-mono text-[13px] tracking-[0.1em] uppercase outline-none focus-visible:outline-2 focus-visible:outline-marigold"
                   >
                     {SORT_OPTIONS.map(([k, l]) => <option key={k} value={k}>{t(`shop.sort.${k}`, l)}</option>)}
                   </select>
@@ -372,11 +372,11 @@ export function ShopFilters({ filters: f, counts, total, bounds, categories, wea
                 <li key={c.key}>
                   <button type="button" onClick={c.remove} className="group flex items-center gap-2 rounded-full border border-ink/15 bg-paper py-1 pl-3 pr-2 text-xs transition-colors hover:border-maroon" aria-label={t("shop.removeFilter", { name: c.text })}>
                     {c.text}
-                    <span className="grid h-4 w-4 place-items-center rounded-full bg-ink/10 text-[10px] group-hover:bg-maroon group-hover:text-ivory" aria-hidden>×</span>
+                    <span className="grid h-4 w-4 place-items-center rounded-full bg-ink/10 text-[13px] group-hover:bg-maroon group-hover:text-ivory" aria-hidden>×</span>
                   </button>
                 </li>
               ))}
-              <li><button type="button" onClick={clearAll} className="px-2 py-1 font-mono text-[10px] tracking-[0.14em] text-maroon uppercase link-line">{t("shop.clearAll")}</button></li>
+              <li><button type="button" onClick={clearAll} className="px-2 py-1 font-mono text-[13px] tracking-[0.14em] text-maroon uppercase link-line">{t("shop.clearAll")}</button></li>
             </ul>
           )}
         </div>

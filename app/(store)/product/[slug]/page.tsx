@@ -52,7 +52,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const related = await localizeProducts(await prisma.product.findMany({
     where: { categoryId: p.categoryId, active: true, NOT: { id: p.id } },
     take: 4,
-    select: { id: true, name: true, slug: true, price: true, compareAtPrice: true, stock: true, weave: true, images: true, type: true },
+    select: { id: true, name: true, slug: true, price: true, compareAtPrice: true, stock: true, weave: true, images: true, type: true, color: true, fabric: true },
   }));
 
   const specs = [[t("product.spec.weave"), p.weave && t(`weave.${p.weave}`, p.weave)], [t("product.spec.fabric"), p.fabric], [t("product.spec.colour"), p.color], [t("product.spec.sku"), p.sku]].filter(([, v]) => v);
@@ -85,7 +85,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
   return (
     <div className="mx-auto max-w-[1600px] px-5 pb-10 pt-6 md:px-10" key={p.id}>
-      <nav className="mb-8 flex items-center gap-2 font-mono text-[11px] tracking-[0.12em] text-muted uppercase" aria-label={t("product.breadcrumb")}>
+      <nav className="mb-8 flex items-center gap-2 font-mono text-[13px] tracking-[0.12em] text-muted uppercase" aria-label={t("product.breadcrumb")}>
         <Link href="/shop" className="link-line hover:text-ink">{t("foot.shop")}</Link>
         <span aria-hidden>/</span>
         <Link href={`/shop?category=${p.category.slug}`} className="link-line hover:text-ink">{p.category.name}</Link>
@@ -97,13 +97,13 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         {/* Gallery */}
         <div className="grid gap-4 lg:col-span-7">
           <div className="aspect-[3/4] overflow-hidden bg-sand" data-img-reveal>
-            <ProductImage src={images[0]} name={p.name} seed={p.slug} className="h-full w-full" />
+            <ProductImage src={images[0]} name={p.name} seed={p.slug} color={p.color} className="h-full w-full" />
           </div>
           {images.length > 1 && (
             <div className="grid grid-cols-2 gap-4">
               {images.slice(1).map((src) => (
                 <div key={src} className="aspect-[3/4] overflow-hidden bg-sand" data-img-reveal>
-                  <ProductImage src={src} name={p.name} seed={p.slug} className="h-full w-full" />
+                  <ProductImage src={src} name={p.name} seed={p.slug} color={p.color} className="h-full w-full" />
                 </div>
               ))}
             </div>
@@ -121,18 +121,36 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                 {off > 0 && (
                   <>
                     <Money inr={p.compareAtPrice!} className="text-muted line-through" />
-                    <span className="bg-marigold px-2 py-1 text-[11px] tracking-[0.1em] uppercase">{t("product.save", { n: off })}</span>
+                    <span className="bg-marigold px-2 py-1 text-[13px] tracking-[0.1em] uppercase">{t("product.save", { n: off })}</span>
                   </>
                 )}
               </div>
-              <p className="text-xs text-muted" data-reveal>{t("product.taxes")}</p>
+              <p className="text-[13px] text-muted" data-reveal>{t("product.taxes")}</p>
+              {/* Trust, right by the price: certificate of origin, returns and shipping */}
+              <ul className="grid gap-px overflow-hidden border border-teal/20 bg-teal/15 sm:grid-cols-3" data-reveal>
+                {([
+                  ["trust.cert", "trust.certSub", "/#craft", <><path key="a" d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6l-8-3Z" /><path key="b" d="m8.5 12 2.5 2.5 4.5-5" /></>],
+                  ["trust.returns", "trust.returnsSub", "/policies/returns", <><path key="a" d="M4 10h11a5 5 0 0 1 0 10h-3" /><path key="b" d="M8 6 4 10l4 4" /></>],
+                  ["trust.ship", "trust.shipSub", "/policies/shipping", <><path key="a" d="M3 6h11v10H3z" /><path key="b" d="M14 9h4l3 3v4h-7" /><circle key="c" cx="7" cy="17.5" r="1.8" /><circle key="d" cx="17" cy="17.5" r="1.8" /></>],
+                ] as [string, string, string, React.ReactNode][]).map(([title, sub, href, icon]) => (
+                  <li key={title} className="bg-teal-soft">
+                    <Link href={href} className="flex h-full gap-3 p-3.5 transition-colors hover:bg-[#d3e6e3]">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="mt-0.5 shrink-0 text-teal">{icon}</svg>
+                      <span>
+                        <span className="block text-[14px] font-medium leading-snug text-teal-dark">{t(title)}</span>
+                        <span className="mt-0.5 block text-[13px] leading-snug text-ink/70">{t(sub)}</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             {localOffers.length + autoOffers.length > 0 && (
               <ul className="space-y-2 border border-dashed border-maroon/30 bg-paper p-4" data-reveal aria-label={t("product.offers")}>
                 {autoOffers.map((o) => (
                   <li key={o.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-                    <span className="bg-teal px-2 py-0.5 font-mono text-[11px] tracking-[0.12em] text-ivory uppercase">{t("product.autoOffer")}</span>
+                    <span className="bg-teal px-2 py-0.5 font-mono text-[13px] tracking-[0.12em] text-ivory uppercase">{t("product.autoOffer")}</span>
                     <span>{offerLabel(o, t, fmt)}</span>
                   </li>
                 ))}
@@ -141,7 +159,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                   const best = p.price - couponDiscount(c, p.price);
                   return (
                     <li key={c.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-                      <span className="bg-maroon px-2 py-0.5 font-mono text-[11px] tracking-[0.12em] text-ivory">{c.code}</span>
+                      <span className="bg-maroon px-2 py-0.5 font-mono text-[13px] tracking-[0.12em] text-ivory">{c.code}</span>
                       {/* Admin descriptions are free text with rupee amounts, so outside INR show the generated
                           wording, whose amounts follow the visitor's currency. */}
                       <span>
@@ -227,7 +245,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                 [t("product.careTitle"), t("product.careBody")],
               ].map(([title, body], i) => (
                 <details key={title} className="group/acc" open={i === 0}>
-                  <summary className="flex cursor-pointer list-none items-center justify-between py-5 font-mono text-[11px] tracking-[0.14em] uppercase">
+                  <summary className="flex cursor-pointer list-none items-center justify-between py-5 font-mono text-[13px] tracking-[0.14em] uppercase">
                     {title}
                     <span className="text-base transition-transform duration-500 group-open/acc:rotate-45">+</span>
                   </summary>
@@ -252,7 +270,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <h2 className="text-[clamp(2.4rem,5vw,4.5rem)]" data-split key={t("product.alsoLove1")}>
               {t("product.alsoLove1")} <span className="italic text-maroon">{t("product.alsoLove2")}</span>
             </h2>
-            <Link href={`/shop?category=${p.category.slug}`} className="font-mono text-[11px] tracking-[0.14em] uppercase link-line" data-reveal>
+            <Link href={`/shop?category=${p.category.slug}`} className="font-mono text-[13px] tracking-[0.14em] uppercase link-line" data-reveal>
               {t("product.more", { cat: p.category.name })}
             </Link>
           </div>

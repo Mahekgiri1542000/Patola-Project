@@ -416,3 +416,11 @@ model PaymentMethod {
   checkedAt     DateTime? // last successful "Test connection"
   updatedAt     DateTime @updatedAt
 }
+
+// Footer newsletter sign-ups ("Letters from the loom"). Export from Admin → Customers.
+model Subscriber {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  lang      String   @default("en")
+  createdAt DateTime @default(now())
+}

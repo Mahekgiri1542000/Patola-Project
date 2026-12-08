@@ -8,7 +8,7 @@ const STEPS = ["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED"] as const;
 export function OrderProgress({ status, compact = false }: { status: string; compact?: boolean }) {
   const { t } = usePrefs();
   if (status === "CANCELLED") {
-    return <p className="font-mono text-[11px] tracking-[0.12em] text-muted uppercase">{t("orders.cancelledNote")}</p>;
+    return <p className="font-mono text-[13px] tracking-[0.12em] text-muted uppercase">{t("orders.cancelledNote")}</p>;
   }
   const at = Math.max(0, STEPS.findIndex((s) => s === status));
   return (
@@ -25,7 +25,7 @@ export function OrderProgress({ status, compact = false }: { status: string; com
               />
               {i < STEPS.length - 1 && <span className={`h-px flex-1 ${i < at ? "bg-maroon" : "bg-ink/15"}`} />}
             </div>
-            <p className={`mt-2.5 font-mono tracking-[0.1em] uppercase ${compact ? "text-[9px]" : "text-[10px]"} ${done ? "text-ink" : "text-muted/70"}`}>
+            <p className={`mt-2.5 font-mono tracking-[0.1em] uppercase ${compact ? "text-[9px]" : "text-[13px]"} ${done ? "text-ink" : "text-muted/70"}`}>
               {t(`orders.step.${key}`)}
             </p>
           </li>

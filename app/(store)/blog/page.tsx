@@ -36,12 +36,12 @@ export default async function BlogIndex() {
               <Cover src={lead.coverImage} alt={lead.title} className="transition-transform duration-[1.2s] ease-[var(--ease-out-expo)] group-hover:scale-[1.03]" />
             </div>
             <div className="flex flex-col justify-center lg:col-span-5">
-              <p className="font-mono text-[11px] tracking-[0.14em] text-muted uppercase">
+              <p className="font-mono text-[13px] tracking-[0.14em] text-muted uppercase">
                 {lead.publishedAt && dateIn(lang, lead.publishedAt)} · {t("blog.minRead", { n: readMinutes(lead.body) })}
               </p>
               <h2 className="mt-4 text-[clamp(2.2rem,3.6vw,3.6rem)] leading-[1] transition-colors group-hover:text-maroon">{lead.title}</h2>
               {lead.excerpt && <p className="mt-5 text-lg leading-relaxed text-ink/75">{lead.excerpt}</p>}
-              <span className="link-line mt-8 self-start font-mono text-[11px] tracking-[0.14em] uppercase">{t("blog.read")} →</span>
+              <span className="link-line mt-8 self-start font-mono text-[13px] tracking-[0.14em] uppercase">{t("blog.read")} →</span>
             </div>
           </Link>
 
@@ -52,7 +52,7 @@ export default async function BlogIndex() {
                   <div className="aspect-[4/3] overflow-hidden bg-sand">
                     <Cover src={p.coverImage} alt={p.title} className="transition-transform duration-[1.2s] ease-[var(--ease-out-expo)] group-hover:scale-[1.04]" />
                   </div>
-                  <p className="mt-5 font-mono text-[11px] tracking-[0.14em] text-muted uppercase">
+                  <p className="mt-5 font-mono text-[13px] tracking-[0.14em] text-muted uppercase">
                     {p.publishedAt && dateIn(lang, p.publishedAt)} · {t("blog.minRead", { n: readMinutes(p.body) })}
                   </p>
                   <h3 className="mt-2 font-display text-[1.9rem] leading-tight transition-colors group-hover:text-maroon">{p.title}</h3>

@@ -73,7 +73,7 @@ export function CartDrawer() {
             ref={closeBtn}
             type="button"
             onClick={() => setDrawerOpen(false)}
-            className="font-mono text-[11px] tracking-[0.14em] uppercase link-line"
+            className="font-mono text-[13px] tracking-[0.14em] uppercase link-line"
             tabIndex={drawerOpen ? 0 : -1}
           >
             {t("bag.close")} ×
@@ -87,7 +87,7 @@ export function CartDrawer() {
           </div>
         ) : (
           <>
-            <p className="bg-teal px-6 py-2.5 font-mono text-[10px] tracking-[0.14em] text-ivory uppercase">
+            <p className="bg-teal px-6 py-2.5 font-mono text-[13px] tracking-[0.14em] text-ivory uppercase">
               ✦ {t("bag.ship")}
             </p>
             <ul className="flex-1 divide-y divide-ink/10 overflow-y-auto px-6" data-lenis-prevent>
@@ -109,7 +109,7 @@ export function CartDrawer() {
                         <span className="w-6 text-center" aria-live="polite">{i.quantity}</span>
                         <button type="button" className="h-full px-3 hover:bg-ink hover:text-ivory disabled:opacity-30" onClick={() => setQty(i.productId, i.quantity + 1)} disabled={i.quantity >= Math.min(i.maxStock, 10)} aria-label={`Increase ${i.name}`} tabIndex={drawerOpen ? 0 : -1}>+</button>
                       </div>
-                      <button type="button" className="font-mono text-[10px] tracking-[0.14em] text-muted uppercase link-line hover:text-maroon" onClick={() => remove(i.productId)} tabIndex={drawerOpen ? 0 : -1}>
+                      <button type="button" className="font-mono text-[13px] tracking-[0.14em] text-muted uppercase link-line hover:text-maroon" onClick={() => remove(i.productId)} tabIndex={drawerOpen ? 0 : -1}>
                         {t("bag.remove")}
                       </button>
                     </div>

@@ -54,7 +54,7 @@ function CouponBox({ items, applied, onApply, offers }: {
           <p className="font-mono text-sm tracking-[0.1em] text-teal">{t("checkout.cpnApplied", { code: applied.code })}</p>
           <p className="mt-0.5 text-xs text-muted">{applied.label}</p>
         </div>
-        <button type="button" className="font-mono text-[10px] tracking-[0.14em] text-muted uppercase link-line" onClick={() => onApply(null)}>
+        <button type="button" className="font-mono text-[13px] tracking-[0.14em] text-muted uppercase link-line" onClick={() => onApply(null)}>
           {t("bag.remove")}
         </button>
       </div>
@@ -89,7 +89,7 @@ function CouponBox({ items, applied, onApply, offers }: {
           {offers.map((o) => (
             <li key={o.code} className="flex items-center justify-between gap-3 text-xs">
               <span className="text-muted"><span className="font-mono text-ink">{o.code}</span> · {o.label}</span>
-              <button type="button" className="font-mono text-[10px] tracking-[0.14em] text-maroon uppercase link-line" disabled={pending} onClick={() => apply(o.code)}>
+              <button type="button" className="font-mono text-[13px] tracking-[0.14em] text-maroon uppercase link-line" disabled={pending} onClick={() => apply(o.code)}>
                 {t("checkout.cpnUse")}
               </button>
             </li>
@@ -106,7 +106,7 @@ function Steps({ current }: { current: 1 | 2 | 3 }) {
   const { t } = usePrefs();
   const steps = [t("checkout.stepBag"), t("checkout.stepDetails"), t("checkout.stepConfirm")];
   return (
-    <ol className="flex items-center gap-3 font-mono text-[10px] tracking-[0.14em] uppercase sm:gap-5">
+    <ol className="flex items-center gap-3 font-mono text-[13px] tracking-[0.14em] uppercase sm:gap-5">
       {steps.map((s, i) => {
         const n = i + 1;
         const done = n < current;
@@ -325,14 +325,14 @@ export function CheckoutForm({ defaults, offers, otp, shipping, payments }: {
         <aside className="h-fit space-y-6 bg-paper p-7 lg:sticky lg:top-28">
           <div className="flex items-baseline justify-between">
             <h2 className="text-3xl">{t("checkout.yourOrder")}</h2>
-            <Link href="/cart" className="font-mono text-[10px] tracking-[0.14em] text-muted uppercase link-line">{t("checkout.editBag")}</Link>
+            <Link href="/cart" className="font-mono text-[13px] tracking-[0.14em] text-muted uppercase link-line">{t("checkout.editBag")}</Link>
           </div>
           <ul className="max-h-[42vh] space-y-4 overflow-y-auto border-t border-ink/15 pt-5" data-lenis-prevent>
             {items.map((i) => (
               <li key={i.productId} className="flex gap-4">
                 <div className="relative h-20 w-15 shrink-0 bg-sand">
                   <div className="h-full w-full overflow-hidden"><ProductImage src={i.image} name={i.name} seed={i.slug} className="h-full w-full" /></div>
-                  <span className="absolute -right-2 -top-2 grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1 font-mono text-[10px] text-ivory">{i.quantity}</span>
+                  <span className="absolute -right-2 -top-2 grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1 font-mono text-[13px] text-ivory">{i.quantity}</span>
                 </div>
                 <div className="flex flex-1 items-start justify-between gap-3">
                   <span className="font-display text-lg leading-tight">{i.name}</span>
@@ -375,7 +375,7 @@ export function CheckoutForm({ defaults, offers, otp, shipping, payments }: {
           <button className="btn btn-primary w-full" disabled={pending || !ready || blocked}>
             {pending ? t("checkout.placing") : t("checkout.place", { amt: formatINR(total) + approx(total) })}
           </button>
-          <ul className="grid grid-cols-3 gap-2 border-t border-ink/10 pt-5 text-center font-mono text-[9px] tracking-[0.12em] text-muted uppercase">
+          <ul className="grid grid-cols-3 gap-2 border-t border-ink/10 pt-5 text-center text-[12px] tracking-[0.08em] text-muted uppercase">
             <li>{t("checkout.trust1a")}<br />{t("checkout.trust1b")}</li>
             <li>{t("checkout.trust2a")}<br />{t("checkout.trust2b")}</li>
             <li>{t("checkout.trust3a")}<br />{t("checkout.trust3b")}</li>

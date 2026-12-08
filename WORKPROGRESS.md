@@ -33,7 +33,31 @@ For setup, the security design and the go-live checklist, read [README.md](READM
 ### Admin notification pop-ups (7 Dec 2026)
 - New-notification toasts showed at the top of the screen, half cut off and covering the search bar. The bell sits in the admin top bar, which uses `backdrop-blur`, and a backdrop-filter makes `position: fixed` children position against that bar instead of the window. The toasts now render into `<body>` with `createPortal` ([components/admin/NotificationBell.tsx](components/admin/NotificationBell.tsx)), so they sit at the bottom-right as intended. Type-checked. Not yet seen live: another session's payment work was half-done in the shared tree, so the app couldn't run at the time.
 
+### Storefront UI/UX audit fixes (8 Dec 2026)
+All 10 audit points are done, plus the new fonts and colours. Tested on a separate dev server at 1536px (home, shop, product, wishlist, footer, newsletter API), then rebuilt and restarted on :3000.
+1. **Placeholder colours match the product.** [components/PatolaArt.tsx](components/PatolaArt.tsx) reads colour words (maroon, peacock, mustard, rani pink, mehendi, indigo, black, red…) from the product's **Colour** field, or from its name and slug. The first colour is the ground, the second the motif, the third the accent. `ProductImage` takes a `color` prop. Real photos still win when uploaded.
+2. **Hero buttons above the fold.** The H1 is now `clamp(2.75rem, 4.4vw, 4.25rem)` (68px at 1536px), with tighter spacing and a smaller emblem. The hero is screen height minus header. Checked at 1536×730: the buttons end at 644px.
+3. **H2s use the serif, in normal case.** `.section-title` is Fraunces at 2–3rem. Spaced capitals are kept only for small `.eyebrow` labels.
+4. **Bigger small text.** Body text is 16px; nav, buttons, labels, eyebrows and badges are 13px. Storefront `text-[10–11.5px]` became 13px.
+5. **Product cards** ([ProductCard.tsx](components/store/ProductCard.tsx), [CardActions.tsx](components/store/CardActions.tsx)):
+   - On hover: a second picture (the next photo, or the reverse of the pattern) and an "Add to bag" bar. The bar is always visible on touch screens; GROUPED products and sold-out items get a link instead.
+   - A wishlist heart.
+   - A fabric + "Ships in 24 h" note.
+   - Each home-page row ends in "View all {collection} (n) →".
+6. **Short rows are filled.** A collection with fewer than 4 items gets a "More pieces are on the loom → Explore the collection" tile spanning the empty columns.
+7. **Touch hint.** Phones and tablets (`hover: none`) see "Touch and drag across the silk"; the hero canvas allows sideways drags (`touch-pan-y`).
+8. **No floating INR/English box.** [LocaleSwitcher](components/prefs/LocaleSwitcher.tsx) now sits in the header (md+, opens down), the footer bottom bar and the phone menu. The chat launcher is a round icon instead of the "Chat with us" pill. A green WhatsApp button sits above it when `STORE_WHATSAPP` is set.
+9. **Trust.**
+   - Product page: three badges under the price (authenticity certificate, easy 7-day returns, free shipping in India).
+   - Footer: newsletter sign-up (new `Subscriber` table, `POST /api/newsletter`, 5 per 10 min per IP, duplicates ignored) and a "Talk to us" block (phone, WhatsApp, Instagram, email from `STORE_PHONE` / `STORE_WHATSAPP` / `STORE_INSTAGRAM` / `STORE_EMAIL` in `.env`, read by [lib/contact.ts](lib/contact.ts)). The block is hidden until at least one is set.
+10. **Category tiles** show the name in the serif, larger, with the item count ("4 pieces →").
+- **Wishlist:** hearts save to this browser (localStorage). There is a header heart with a count, and a [/wishlist](app/(store)/wishlist/page.tsx) page.
+- **Fonts:** Fraunces + **Hind Vadodara** (Latin and Gujarati in one family), with **Hind** for Hindi body text and Noto Serif Devanagari/Gujarati for headings. Geist Mono, DM Sans and Noto Sans Devanagari/Gujarati are removed. `font-mono` now means the body font with tabular figures.
+- **Colours:** Patola teal `#1F5C5A` (`teal`, plus `teal-dark`) is the second accent for links, notes and badges. `gold-deep #9A6514` is for gold on cream (review stars). Marigold stays on dark grounds only.
+- New strings are in en/hi/gu in [lib/i18n/dict/core.ts](lib/i18n/dict/core.ts) (`card.*`, `row.*`, `col.count`, `wish.*`, `trust.*`, `news.*`, `foot.contact…`).
+
 ### Fonts (7 Dec 2026)
+- **Replaced on 8 Dec by Fraunces + Hind Vadodara** (see above).
 - **Current pairing: "Boutique Luxury", Fraunces Soft + DM Sans**, picked from henu.at's *Trending Font Pairings 2026* (the pairing it recommends for premium e-commerce). This replaced the first choice, Fraunces + Manrope, the same day. Headings: **Fraunces** with optical sizing and `SOFT 100` (fully soft), plus `text-wrap: balance`. Body text: **DM Sans** (optical sizing, line-height 1.65). Paragraphs use `text-wrap: pretty`, so no lone last word. Checked in the browser on the shop page.
 - Earlier the same day: Fraunces + Manrope. Body text was then **Manrope**. Codes and order numbers stay **Geist Mono**. Hindi and Gujarati keep Noto Serif/Sans. All load through `next/font/google` in [app/layout.tsx](app/layout.tsx), so they're self-hosted with no Google request from the visitor's browser. The owner chose this pairing from four options.
 - Manrope is a little wider than the old Geist, so the main menu uses 12px / 0.12em tracking with `whitespace-nowrap`, and the logo can't shrink ([components/store/HeaderShell.tsx](components/store/HeaderShell.tsx)). Checked in the browser at 1536px: the home page and shop fit on one line.
@@ -372,6 +396,7 @@ Firewall, rate limits, CSRF check, CSP nonce, account lockout, 2FA, an audit log
 | 5a | Client sign-off on the new opening and animations | Show the client the opening on a fresh visit (private window). If they want it shorter or longer, see the timing note in section 2. |
 | 5 | Placeholder content | The marketing copy (testimonials, "40+ weaver families", certifications) is placeholder text. Replace it with real content. |
 | 5d | Client IP header is trusted | Rate limits use the first `X-Forwarded-For` address ([lib/auth.ts](lib/auth.ts) `getClientIp`). Behind Cloudflare or nginx that's right, but if the server is ever reachable directly, someone could fake the header to get around the per-IP limits. When going live, read the address only from the proxy (e.g. Cloudflare's `CF-Connecting-IP`), or block direct access to the server. |
+| 5e | **Audit follow-ups for the owner** | (a) Fill `STORE_PHONE`, `STORE_WHATSAPP`, `STORE_INSTAGRAM`, `STORE_EMAIL` in `.env` and restart: footer contacts and the WhatsApp button appear. (b) "Authenticity certificate" is now promised on every product page: confirm that's true, or change `trust.cert*` in core.ts. (c) Upload real product photos (2 per product gives the hover swap). (d) Newsletter sign-ups are stored in the `Subscriber` table, but there is no admin screen or email sending for them yet. (e) Not done: per-collection accent colours (audit tip). |
 | 6 | Go-live items | Postgres, HTTPS and Cloudflare, Redis for rate limits if there's more than one server, S3 or Cloudinary for uploads. Razorpay is built in (Admin → Payments); it only needs live keys and the webhook set up. See "Before going live" in the README. |
 
 ---

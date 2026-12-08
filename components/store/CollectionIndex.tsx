@@ -48,7 +48,7 @@ export function CollectionIndex({ items }: { items: Item[] }) {
                 {c.description}
               </span>
 
-              <span className="flex items-center gap-3 font-mono text-[11px] tracking-[0.14em] text-muted uppercase transition-colors duration-500 group-hover:text-ivory">
+              <span className="flex items-center gap-3 font-mono text-[13px] tracking-[0.14em] text-muted uppercase transition-colors duration-500 group-hover:text-ivory">
                 <span className="hidden sm:inline">
                   {c.count} {c.count === 1 ? "piece" : "pieces"}
                 </span>

@@ -43,7 +43,7 @@ export default function CartPage() {
         <h1 key={t("cart.title1")} className="text-[clamp(3rem,7vw,6.5rem)] leading-[0.9]" data-split="load">
           {t("cart.title1")} <span className="italic">{t("cart.title2")}</span>
         </h1>
-        <p className="font-mono text-[11px] tracking-[0.12em] text-muted uppercase">
+        <p className="font-mono text-[13px] tracking-[0.12em] text-muted uppercase">
           {t("cart.items", { n: String(items.reduce((n, i) => n + i.quantity, 0)).padStart(2, "0") })}
         </p>
       </div>
@@ -66,7 +66,7 @@ export default function CartPage() {
                     <span className="w-7 text-center">{i.quantity}</span>
                     <button className="h-full px-3.5 transition-colors hover:bg-ink hover:text-ivory" onClick={() => setQty(i.productId, i.quantity + 1)} aria-label={t("cart.inc")}>+</button>
                   </div>
-                  <button className="font-mono text-[11px] tracking-[0.12em] text-muted uppercase link-line hover:text-maroon" onClick={() => remove(i.productId)}>
+                  <button className="font-mono text-[13px] tracking-[0.12em] text-muted uppercase link-line hover:text-maroon" onClick={() => remove(i.productId)}>
                     {t("bag.remove")}
                   </button>
                 </div>

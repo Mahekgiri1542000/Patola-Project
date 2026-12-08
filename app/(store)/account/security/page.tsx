@@ -32,7 +32,7 @@ export default async function SecurityPage({ searchParams }: { searchParams: Pro
         <div className="space-y-3">
           <p className="font-mono text-xs text-maroon">01</p>
           <h2 className="text-4xl">{t("account.sec.2fa")}</h2>
-          <span className={`inline-flex items-center gap-1.5 px-2 py-1 font-mono text-[10px] tracking-[0.1em] uppercase ${user.totpEnabled ? "bg-teal-soft text-teal" : "bg-sand text-muted"}`}>
+          <span className={`inline-flex items-center gap-1.5 px-2 py-1 font-mono text-[13px] tracking-[0.1em] uppercase ${user.totpEnabled ? "bg-teal-soft text-teal" : "bg-sand text-muted"}`}>
             <span className="h-1 w-1 rounded-full bg-current" aria-hidden />
             {user.totpEnabled ? t("account.sec.on") : t("account.sec.off")}
           </span>

@@ -94,7 +94,7 @@ export function OnlinePay({ orderId, total, start, error }: { orderId: string; t
       )}
       {status === "cancelled" && !message && <p className="text-sm text-muted">{t("pay.cancelled")}</p>}
       {message && <p className={status === "failed" ? "alert-error" : "text-sm text-muted"}>{message}</p>}
-      {test && <p className="font-mono text-[10px] tracking-[0.12em] text-muted uppercase">{t("pay.test")}</p>}
+      {test && <p className="font-mono text-[13px] tracking-[0.12em] text-muted uppercase">{t("pay.test")}</p>}
     </div>
   );
 }

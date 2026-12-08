@@ -10,6 +10,46 @@ const PALETTES = [
   ["#3d5a1e", "#d9822b", "#faf5ec", "#6b0f1a"], // mehendi & saffron
 ];
 
+// Colour words in product names and the admin "Colour" field, matched in the order they appear:
+// the first is the ground of the cloth, the second the motif, the third the small accent.
+const COLOURS: [RegExp, string][] = [
+  [/maroon|wine|burgundy/, "#6b0f1a"],
+  [/peacock|teal/, "#0f5257"],
+  [/indigo|navy/, "#2c3e7a"],
+  [/rani|magenta|pink/, "#b8205f"],
+  [/mehendi|olive/, "#55661f"],
+  [/mustard/, "#c8961c"],
+  [/marigold|yellow|haldi/, "#e3a21a"],
+  [/saffron|orange/, "#d9732b"],
+  [/\bgold/, "#d4a640"],
+  [/black/, "#1e1a17"],
+  [/\bred\b|\blal\b/, "#b3202c"],
+  [/green/, "#2e7d4f"],
+  [/blue/, "#1f5f9e"],
+  [/purple|violet/, "#5b2a6e"],
+  [/ivory|white|cream|off-white/, "#faf5ec"],
+];
+const LIGHT = new Set(["#faf5ec", "#e3a21a", "#d4a640", "#c8961c"]);
+
+/** The colours named in a text, in order, without repeats. */
+function coloursIn(text: string) {
+  const s = text.toLowerCase();
+  return COLOURS.map(([re, hex]) => ({ hex, at: s.search(re) }))
+    .filter((c) => c.at >= 0)
+    .sort((a, b) => a.at - b.at)
+    .map((c) => c.hex)
+    .filter((hex, i, all) => all.indexOf(hex) === i);
+}
+
+/** A palette [ground, motif, light, accent] that matches the colours a product is sold as. */
+export function paletteFromText(text?: string | null): string[] | null {
+  const found = text ? coloursIn(text) : [];
+  if (!found.length) return null;
+  const [ground, motif, extra] = found;
+  const light = LIGHT.has(ground) ? "#6b0f1a" : "#faf5ec";
+  return [ground, motif && motif !== light ? motif : LIGHT.has(ground) ? "#6b0f1a" : "#e0a526", light, extra ?? (LIGHT.has(ground) ? "#0f5257" : "#e0a526")];
+}
+
 function hash(s: string) {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
@@ -22,8 +62,14 @@ export function PatolaArt({
   className = "",
   style,
   palette,
+  colors,
+  alt = false,
 }: {
   seed: string;
+  /** Words naming the cloth's colours ("Maroon & gold"); wins over `palette` and the seed. */
+  colors?: string | null;
+  /** The reverse side: ground and motif colours swapped (the second picture on product cards). */
+  alt?: boolean;
   /** Force a colour palette (0 maroon & marigold, 1 peacock & rose, 2 black-red, 3 indigo, 4 rani pink, 5 mehendi) */
   palette?: number;
   label?: string;
@@ -31,7 +77,8 @@ export function PatolaArt({
   style?: React.CSSProperties;
 }) {
   const h = hash(seed);
-  const [bg, a, light, accent] = PALETTES[(palette ?? h) % PALETTES.length];
+  const chosen = paletteFromText(colors) ?? PALETTES[(palette ?? h) % PALETTES.length];
+  const [bg, a, light, accent] = alt ? [chosen[1], chosen[0], chosen[2], chosen[3]] : chosen;
   // Unique per instance: the same product can appear twice on a page (e.g. menu + grid),
   // and a duplicate id would make one copy point at the other's (possibly hidden) pattern.
   const id = `p${h}-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
@@ -65,10 +112,11 @@ export function PatolaArt({
 }
 
 /** `seed` should be stable (the slug): the name is translated, and the drawn pattern must not change with the language. */
-export function ProductImage({ src, name, seed, className = "" }: { src?: string; name: string; seed?: string; className?: string }) {
+/** Without a photo, the drawn pattern takes its colours from `color` (the product's colour field), else from the name. */
+export function ProductImage({ src, name, seed, color, className = "" }: { src?: string; name: string; seed?: string; color?: string | null; className?: string }) {
   if (src) {
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={src} alt={name} className={`object-cover ${className}`} loading="lazy" />;
   }
-  return <PatolaArt seed={seed ?? name} label={name} className={className} />;
+  return <PatolaArt seed={seed ?? name} colors={paletteFromText(color) ? color : `${seed ?? ""} ${name}`} label={name} className={className} />;
 }

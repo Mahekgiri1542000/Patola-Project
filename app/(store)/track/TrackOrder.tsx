@@ -79,7 +79,7 @@ export function TrackOrder() {
               <div className="flex flex-col items-end gap-2">
                 <StatusBadge status={result.status} label={t(`orders.status.${result.status}`, result.status.toLowerCase())} />
                 {live && checkedAt && (
-                  <p className="flex items-center gap-2 font-mono text-[10px] tracking-[0.12em] text-muted uppercase">
+                  <p className="flex items-center gap-2 font-mono text-[13px] tracking-[0.12em] text-muted uppercase">
                     <span className="h-2 w-2 animate-pulse rounded-full bg-teal" aria-hidden />
                     {t("track.liveChecked", { time: checkedAt.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" }) })}
                   </p>

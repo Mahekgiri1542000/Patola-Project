@@ -63,7 +63,7 @@ export default async function CustomerOrderPage({ params }: { params: Promise<{ 
 
   return (
     <div className="mx-auto max-w-[1200px] px-5 pb-12 pt-10 md:px-10">
-      <Link href="/account" className="font-mono text-[11px] tracking-[0.14em] text-muted uppercase link-line hover:text-ink">
+      <Link href="/account" className="font-mono text-[13px] tracking-[0.14em] text-muted uppercase link-line hover:text-ink">
         {t("orders.back")}
       </Link>
 
@@ -161,7 +161,7 @@ export default async function CustomerOrderPage({ params }: { params: Promise<{ 
                 <p><span className="text-muted">{t("orders.reason")}</span> {tr(reasonKey(openReturn.reason), openReturn.reason)}</p>
                 {openReturn.refundAmount != null && <p><span className="text-muted">{t("orders.refund")}</span> <span className="font-mono">{formatINR(openReturn.refundAmount)}</span>{openReturn.refundRef && <span className="text-muted"> · {t("orders.ref", { ref: openReturn.refundRef })}</span>}</p>}
                 {openReturn.adminNote && <p className="bg-ivory p-3">{openReturn.adminNote}</p>}
-                <p className="font-mono text-[11px] text-muted">{t("orders.requested", { date: fDate(openReturn.createdAt) })}</p>
+                <p className="font-mono text-[13px] text-muted">{t("orders.requested", { date: fDate(openReturn.createdAt) })}</p>
               </div>
             </div>
           )}

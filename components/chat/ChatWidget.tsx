@@ -56,7 +56,7 @@ function Mark({ className = "" }: { className?: string }) {
 }
 
 // Chat needs an account. Signed-out visitors see a sign-in / create-account card instead of the message box.
-export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
+export function ChatWidget({ signedIn = false, whatsapp = null }: { signedIn?: boolean; whatsapp?: string | null }) {
   const { t, money } = usePrefs();
   const pathname = usePathname();
   const { drawerOpen } = useCart(); // keep the launcher off the bag drawer's buttons
@@ -495,13 +495,30 @@ export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
         )}
       </section>
 
-      {/* Launcher */}
+      {/* WhatsApp, above the chat button (only when STORE_WHATSAPP is set) */}
+      {whatsapp && !open && (
+        <a
+          href={whatsapp}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={t("chat.whatsapp")}
+          title={t("chat.whatsapp")}
+          className={`fixed bottom-[84px] right-5 z-[71] grid h-12 w-12 place-items-center rounded-full bg-[#1f8f4e] text-white shadow-[0_14px_34px_-12px_rgb(20_80_45/0.7)] transition-[transform,opacity] duration-300 hover:-translate-y-0.5 ${drawerOpen ? "pointer-events-none translate-y-24 opacity-0" : ""}`}
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+            <path d="M12 2.5a9.5 9.5 0 0 0-8.2 14.3L2.5 21.5l4.8-1.3A9.5 9.5 0 1 0 12 2.5Zm0 17.3a7.8 7.8 0 0 1-4-1.1l-.3-.2-2.8.8.8-2.8-.2-.3A7.8 7.8 0 1 1 12 19.8Zm4.3-5.8c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6.4 6.4 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.1 0-.3 0-.4l-.7-1.7c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 4.9 4.9 0 0 0 1 2.6 11.2 11.2 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.4-.2Z" />
+          </svg>
+        </a>
+      )}
+
+      {/* Launcher: a round icon, so it covers less of the page than the old "Chat with us" pill */}
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label={open ? t("chat.close") : unread > 0 ? `${t("chat.open")} (${unread})` : t("chat.open")}
-        className={`fixed bottom-5 right-5 z-[71] flex h-12 items-center gap-2.5 rounded-full bg-maroon pl-4 pr-5 text-ivory shadow-[0_14px_34px_-12px_rgb(76_13_19/0.7)] transition-[transform,background-color] duration-300 hover:-translate-y-0.5 hover:bg-ink ${open ? "max-sm:hidden" : ""} ${drawerOpen && !open ? "pointer-events-none translate-y-24 opacity-0" : ""}`}
+        title={t("chat.open")}
+        className={`fixed bottom-5 right-5 z-[71] grid h-14 w-14 place-items-center rounded-full bg-maroon text-ivory shadow-[0_14px_34px_-12px_rgb(76_13_19/0.7)] transition-[transform,background-color] duration-300 hover:-translate-y-0.5 hover:bg-ink ${open ? "max-sm:hidden" : ""} ${drawerOpen && !open ? "pointer-events-none translate-y-24 opacity-0" : ""}`}
       >
         <span className="relative grid h-5 w-5 place-items-center">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`absolute transition-all duration-300 ${open ? "rotate-90 opacity-0" : ""}`}>
@@ -521,7 +538,6 @@ export function ChatWidget({ signedIn = false }: { signedIn?: boolean }) {
             </span>
           )}
         </span>
-        <span className="text-[13px] font-medium tracking-[0.02em]">{t("chat.open")}</span>
       </button>
     </div>
   );

@@ -35,8 +35,8 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
   return (
     <article className="pb-24 pt-10" key={p.id}>
       <div className="mx-auto max-w-3xl px-5 md:px-10">
-        <Link href="/blog" className="font-mono text-[11px] tracking-[0.14em] text-muted uppercase link-line hover:text-ink">← {t("blog.back")}</Link>
-        <p className="mt-10 font-mono text-[11px] tracking-[0.14em] text-muted uppercase">
+        <Link href="/blog" className="font-mono text-[13px] tracking-[0.14em] text-muted uppercase link-line hover:text-ink">← {t("blog.back")}</Link>
+        <p className="mt-10 font-mono text-[13px] tracking-[0.14em] text-muted uppercase">
           {p.publishedAt && dateIn(lang, p.publishedAt)} · {t("blog.minRead", { n: readMinutes(p.body) })}
         </p>
         <h1 key={p.title} className="mt-4 text-[clamp(2.6rem,6vw,5rem)] leading-[0.95] tracking-[-0.02em]" data-split="load">{p.title}</h1>
@@ -67,7 +67,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
             {more.map((m) => (
               <Link key={m.slug} href={`/blog/${m.slug}`} className="group block">
                 <div className="aspect-[4/3] overflow-hidden bg-sand"><Cover src={m.coverImage} alt={m.title} className="transition-transform duration-700 group-hover:scale-[1.04]" /></div>
-                <p className="mt-4 font-mono text-[11px] tracking-[0.14em] text-muted uppercase">{m.publishedAt && dateIn(lang, m.publishedAt)}</p>
+                <p className="mt-4 font-mono text-[13px] tracking-[0.14em] text-muted uppercase">{m.publishedAt && dateIn(lang, m.publishedAt)}</p>
                 <h3 className="mt-2 font-display text-2xl leading-tight group-hover:text-maroon">{m.title}</h3>
               </Link>
             ))}

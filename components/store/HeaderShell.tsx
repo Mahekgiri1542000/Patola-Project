@@ -9,6 +9,8 @@ import { getLenis } from "@/components/motion/MotionRoot";
 import { ProductImage } from "@/components/PatolaArt";
 import { PriceBound, usePrefs } from "@/components/prefs/PrefsProvider";
 import type { DictKey } from "@/lib/i18n";
+import { LocaleSwitcher } from "@/components/prefs/LocaleSwitcher";
+import { HeartIcon, useWishlist } from "./Wishlist";
 
 type MenuCategory = {
   name: string;
@@ -41,6 +43,7 @@ export function HeaderShell({ categories, user, logo }: Props) {
   const params = useSearchParams();
   const router = useRouter();
   const { t, money } = usePrefs();
+  const { list: wish } = useWishlist();
   const [scrolled, setScrolled] = useState(false);
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState(false);
@@ -114,7 +117,7 @@ export function HeaderShell({ categories, user, logo }: Props) {
   }, [search]);
 
   const navLink = (active: boolean) =>
-    `relative whitespace-nowrap py-2 text-[12px] tracking-[0.12em] uppercase transition-colors hover:text-maroon after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:bg-maroon after:transition-transform after:duration-500 ${
+    `relative whitespace-nowrap py-2 text-[13px] tracking-[0.08em] uppercase transition-colors hover:text-maroon after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:bg-maroon after:transition-transform after:duration-500 ${
       active ? "text-maroon after:scale-x-100" : "after:scale-x-0 hover:after:scale-x-100"
     }`;
 
@@ -131,7 +134,7 @@ export function HeaderShell({ categories, user, logo }: Props) {
       <div className="bg-maroon text-ivory">
         <div className="mx-auto flex h-9 max-w-[1400px] items-center justify-center gap-6 px-5">
           <button type="button" className="opacity-70 hover:opacity-100" aria-label={t("nav.prevMsg")} onClick={() => setMsg((m) => (m - 1 + ANNOUNCEMENTS.length) % ANNOUNCEMENTS.length)}>‹</button>
-          <p className="w-72 text-center text-[11px] tracking-[0.16em] uppercase" aria-live="polite">
+          <p className="w-80 text-center text-[13px] tracking-[0.1em] uppercase" aria-live="polite">
             <span key={msg} className="inline-block animate-[fade-up_0.6s_var(--ease-out-expo)]">{t(ANNOUNCEMENTS[msg])}</span>
           </p>
           <button type="button" className="opacity-70 hover:opacity-100" aria-label={t("nav.nextMsg")} onClick={() => setMsg((m) => (m + 1) % ANNOUNCEMENTS.length)}>›</button>
@@ -176,7 +179,7 @@ export function HeaderShell({ categories, user, logo }: Props) {
                         </Link>
                       </div>
                       <div>
-                        <p className="mb-4 text-[11px] tracking-[0.16em] text-muted uppercase">{t("mega.byPrice")}</p>
+                        <p className="eyebrow mb-4">{t("mega.byPrice")}</p>
                         <ul className="space-y-2.5 text-[14px]">
                           {priceBands.map(([key, label]) => (
                             <li key={key}>
@@ -186,7 +189,7 @@ export function HeaderShell({ categories, user, logo }: Props) {
                         </ul>
                       </div>
                       <div>
-                        <p className="mb-4 text-[11px] tracking-[0.16em] text-muted uppercase">{t("mega.byWeave")}</p>
+                        <p className="eyebrow mb-4">{t("mega.byWeave")}</p>
                         <ul className="space-y-2.5 text-[14px]">
                           {c.weaves.map((w) => (
                             <li key={w}>
@@ -199,7 +202,7 @@ export function HeaderShell({ categories, user, logo }: Props) {
                         </ul>
                       </div>
                       <div>
-                        <p className="mb-4 text-[11px] tracking-[0.16em] text-muted uppercase">{t("mega.featured")}</p>
+                        <p className="eyebrow mb-4">{t("mega.featured")}</p>
                         <ul className="grid grid-cols-2 gap-5">
                           {c.featured.map((p) => (
                             <li key={p.slug}>
@@ -228,12 +231,19 @@ export function HeaderShell({ categories, user, logo }: Props) {
           </nav>
 
           <div className="flex items-center justify-end gap-1">
+            <LocaleSwitcher variant="header" />
             <IconButton label={t("nav.search")} aria-expanded={search} onClick={() => setSearch((s) => !s)}>
               <svg {...svg}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
             </IconButton>
             {user?.isAdmin && (
-              <Link href="/admin" className="hidden px-2 text-[11px] tracking-[0.14em] text-teal uppercase hover:underline xl:inline">Admin</Link>
+              <Link href="/admin" className="hidden px-2 text-[13px] tracking-[0.08em] text-teal uppercase hover:underline xl:inline">Admin</Link>
             )}
+            <Link href="/wishlist" aria-label={wish.length ? `${t("nav.wishlist")} (${wish.length})` : t("nav.wishlist")} className="relative hidden h-10 w-10 place-items-center transition-colors hover:text-maroon sm:grid">
+              <HeartIcon size={20} filled={wish.length > 0} />
+              {wish.length > 0 && (
+                <span className="absolute right-0.5 top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-teal px-1 text-[11px] font-semibold leading-none text-ivory">{wish.length}</span>
+              )}
+            </Link>
             <Link href={user ? "/account" : "/account/login"} aria-label={user ? `${t("nav.account")} (${user.firstName})` : t("nav.signIn")} className="hidden h-10 w-10 place-items-center transition-colors hover:text-maroon sm:grid">
               <svg {...svg}><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" /></svg>
             </Link>
@@ -290,6 +300,10 @@ export function HeaderShell({ categories, user, logo }: Props) {
             <Link href="/cart" className="btn btn-primary" tabIndex={menu ? 0 : -1}>{t("nav.viewBag")}</Link>
             <Link href="/track" className="btn btn-outline" tabIndex={menu ? 0 : -1}>{t("nav.track")}</Link>
             <Link href="/blog" className="btn btn-outline" tabIndex={menu ? 0 : -1}>{t("nav.blog")}</Link>
+            <Link href="/wishlist" className="btn btn-outline col-span-2" tabIndex={menu ? 0 : -1}>{t("nav.wishlist")}{wish.length > 0 && ` (${wish.length})`}</Link>
+          </div>
+          <div className="mt-6">
+            <LocaleSwitcher variant="menu" />
           </div>
         </nav>
       </div>

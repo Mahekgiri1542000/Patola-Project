@@ -5,10 +5,10 @@ import { MotionRoot } from "@/components/motion/MotionRoot";
 import { ScrollProgress } from "@/components/motion/ScrollProgress";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { PrefsProvider } from "@/components/prefs/PrefsProvider";
-import { LocaleSwitcher } from "@/components/prefs/LocaleSwitcher";
 import { ChatWidget } from "@/components/chat/ChatWidget";
 import { getDict, getLanguages, getPrefs } from "@/lib/prefs";
 import { getCurrentUser } from "@/lib/auth";
+import { storeContact } from "@/lib/contact";
 
 export default async function StoreLayout({ children }: { children: React.ReactNode }) {
   const prefs = await getPrefs();
@@ -22,8 +22,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
         <main>{children}</main>
         <Footer />
         <CartDrawer />
-        <LocaleSwitcher />
-        <ChatWidget signedIn={!!user} />
+        <ChatWidget signedIn={!!user} whatsapp={storeContact().whatsapp} />
       </CartProvider>
     </PrefsProvider>
   );
