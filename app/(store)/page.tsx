@@ -142,8 +142,27 @@ export default async function HomePage() {
       </section>
 
       {/* ── Craft words that run faster as you scroll ─────────── */}
-      <div className="border-b border-line bg-ivory pb-8 pt-12 text-maroon">
-        <VelocityMarquee items={FEATURES.map(([k]) => t(k))} className="font-display text-[clamp(2rem,4.5vw,3.75rem)] leading-[1.15]" />
+      {/* A woven band: ikat borders, the five craft words (each with its icon), and the shop's promises running the other way */}
+      <div className="bg-ivory text-maroon">
+        <div className="ikat-band opacity-80" aria-hidden />
+        <div className="space-y-4 pb-9 pt-14 md:pt-16">
+          <VelocityMarquee
+            items={FEATURES.map(([k, icon]) => ({
+              text: t(k),
+              icon: <svg viewBox="0 0 24 24" className="h-[58%] w-[58%]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{icon}</svg>,
+            }))}
+            alternate={["", "italic text-teal"]}
+            className="font-display text-[clamp(1.75rem,3.2vw,2.75rem)] leading-[1.2]"
+          />
+          <VelocityMarquee
+            // Repeated: one copy of four short lines is narrower than a wide screen, which left a gap at the right
+            items={Array.from({ length: 3 }, () => ["ann.ship", "ann.dispatch", "ann.silk", "ann.returns"] as DictKey[]).flat().map((k) => ({ text: t(k) }))}
+            reverse
+            speed={0.03}
+            className="text-[13px] tracking-[0.18em] text-muted uppercase"
+          />
+        </div>
+        <div className="ikat-band opacity-80" aria-hidden />
       </div>
 
       {/* ── Collections ───────────────────────────────────────── */}

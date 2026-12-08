@@ -33,6 +33,15 @@ For setup, the security design and the go-live checklist, read [README.md](READM
 ### Admin notification pop-ups (7 Dec 2026)
 - New-notification toasts showed at the top of the screen, half cut off and covering the search bar. The bell sits in the admin top bar, which uses `backdrop-blur`, and a backdrop-filter makes `position: fixed` children position against that bar instead of the window. The toasts now render into `<body>` with `createPortal` ([components/admin/NotificationBell.tsx](components/admin/NotificationBell.tsx)), so they sit at the bottom-right as intended. Type-checked. Not yet seen live: another session's payment work was half-done in the shared tree, so the app couldn't run at the time.
 
+### Home page: craft-words band under the hero (8 Dec 2026)
+- The marquee under the hero ([VelocityMarquee.tsx](components/motion/VelocityMarquee.tsx)) is now a woven band:
+  - Ikat borders top and bottom (`.ikat-band`).
+  - Smaller craft words (`clamp(1.75rem, 3.2vw, 2.75rem)`, down from 3.75rem), alternating upright maroon and italic teal, each with its own icon in a gold ring (hand, silk, dye drop, air, leaf from `FEATURES`).
+  - Faded edges (`mask-image`), so words no longer get chopped at the screen edge.
+  - A second, small uppercase line of the shop promises (`ann.*`) running the opposite way.
+  - More top room, so the hero's round scroll button doesn't crowd it.
+- New props: `items: {text, icon?}[]`, `alternate` (classes for even/odd words: a string pair, since a server page can't pass functions to a client component), `reverse`, `speed`. The promises line repeats its items 3× so one copy is wider than a 2300px screen. Checked live.
+
 ### Home page: collection rows redesigned as editorial spreads (8 Dec 2026)
 - Each collection row on the home page ([app/(store)/page.tsx](app/(store)/page.tsx)) is now a magazine spread:
   - A sticky side panel with the number ("02 — Collections"), the serif title, the description, "Woven in" colour diamonds (the ground colours of the pieces shown), Pieces / From figures (the lowest active price, via `groupBy`), and a "View all {collection} →" button.
